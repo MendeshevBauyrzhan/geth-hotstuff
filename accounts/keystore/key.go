@@ -39,6 +39,7 @@ const (
 	version = 3
 )
 
+// Key описывает структуру ключа
 type Key struct {
 	Id uuid.UUID // Version 4 "random" for unique id not derived from key data
 	// to simplify lookups we also store the address

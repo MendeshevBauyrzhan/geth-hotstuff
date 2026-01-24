@@ -21,17 +21,27 @@ import "errors"
 var (
 	// ErrUnknownAncestor is returned when validating a block requires an ancestor
 	// that is unknown.
+	//
+	// ErrUnknownAncestor возвращается если валидируемый блок требует наличия неизвестного предка.
 	ErrUnknownAncestor = errors.New("unknown ancestor")
 
 	// ErrPrunedAncestor is returned when validating a block requires an ancestor
 	// that is known, but the state of which is not available.
+	//
+	// ErrPrunedAncestor возвращается если валидируемый блок требует наличия предка который известен, но
+	// при этом его состояние не доступно.
 	ErrPrunedAncestor = errors.New("pruned ancestor")
 
 	// ErrFutureBlock is returned when a block's timestamp is in the future according
 	// to the current node.
+	//
+	// ErrFutureBlock возвращается когда временная метка блока находиться в будущем относительно
+	// системного времени текущего узла.
 	ErrFutureBlock = errors.New("block in the future")
 
 	// ErrInvalidNumber is returned if a block's number doesn't equal its parent's
 	// plus one.
+	//
+	// ErrInvalidNumber возвращается если номер блока не равен номеру блока предка + 1
 	ErrInvalidNumber = errors.New("invalid block number")
 )
