@@ -1,54 +1,83 @@
 package types
 
 import (
+	"bytes"
 	"io"
 
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
-const (
-	MsgProposeBlock uint8 = iota
-	MsgVote
-	MsgNewView
-)
-
+// Message
 type Message struct {
-	Code    uint8
-	Msg     []byte
-	View    *View
+	// код сообщения
+	Dom crypto.Domain
+	// часть сообщения зависящая от кода
+	Msg interface{}
+	// раунд консенсуса
+	View *View
+	// сертификат кворума
 	Justify *QC
+	// публичный ключ
+	Validator *Validator
+	// подпись
+	Signature crypto.Signature
 }
 
-// ==============================================
-//
-// define the functions that needs to be provided for rlp Encoder/Decoder.
+// Domain возвращает пространство подписей для данного сообщения
+func (m *Message) Domain() crypto.Domain {
+	return m.Dom
+}
 
-// EncodeRLP serializes m into the Ethereum RLP format.
+// BytesForCrypter сериализуют сообщение для подписания
+func (m *Message) BytesForCrypter() []byte {
+	// подписываются лишь часть сообщения зависящая от его типа
+	// и раунд консенсуса
+	buf := new(bytes.Buffer)
+	err := rlp.Encode(buf, []interface{}{m.Msg, *m.View})
+	if err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+// EncodeRLP сериализует в RLP формат.
 func (m *Message) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, []interface{}{m.Code, m.Msg, *m.View, *m.Justify})
+	return rlp.Encode(w, []interface{}{m.Dom, m.Msg, *m.View, *m.Justify, *m.Validator, m.Signature})
 }
 
-// DecodeRLP implements rlp.Decoder, and load the consensus fields from a RLP stream.
+// DecodeRLP анмаршалит из RLP формата.
 func (m *Message) DecodeRLP(s *rlp.Stream) error {
 	var msg struct {
-		Code    uint8
-		Msg     []byte
-		View    View
-		Justify QC
+		Dom       crypto.Domain
+		Msg       []byte
+		View      View
+		Justify   QC
+		Validator Validator
+		Signature crypto.Signature
 	}
 
 	if err := s.Decode(&msg); err != nil {
 		return err
 	}
+	var payload interface{}
+	switch msg.Dom {
+	case crypto.DomainPropose:
+		var proposeBlock ProposeBlock
+		if err := rlp.DecodeBytes(msg.Msg, &proposeBlock); err != nil {
+			return err
+		}
+		payload = proposeBlock
+	case crypto.DomainVote:
+		var vote Vote
+		if err := rlp.DecodeBytes(msg.Msg, &vote); err != nil {
+			return err
+		}
+		payload = vote
+	default:
+		payload = nil
+	}
 
-	m.Code, m.Msg, m.View, m.Justify = msg.Code, msg.Msg, &msg.View, &msg.Justify
+	m.Dom, m.Msg, m.View, m.Justify, m.Validator, m.Signature = msg.Dom, payload, &msg.View, &msg.Justify, &msg.Validator, msg.Signature
 	return nil
-}
-
-func (m *Message) DecodeMsgVal(val interface{}) error {
-	return rlp.DecodeBytes(m.Msg, val)
-}
-
-func EncodeMsgVal(val interface{}) ([]byte, error) {
-	return rlp.EncodeToBytes(val)
 }

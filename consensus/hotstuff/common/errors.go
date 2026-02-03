@@ -77,8 +77,7 @@ var (
 	// ErrFailedDecodeMessageSet is returned when the message set is malformed.
 	// ErrFailedDecodeMessageSet = errors.New("failed to decode message set")
 	// ErrInvalidSigner is returned when the message is signed by a validator different than message sender
-	ErrInvalidSigner = errors.New("message not signed by the sender")
-
+	ErrInvalidSigner  = errors.New("message not signed by the sender")
 	ErrInvalidGenesis = errors.New("genesis must only specify single validator mode for block zero")
 
 	// ErrUnauthorizedAddress возвращается когда заданный адрес не может быть найден в текущем
@@ -88,4 +87,7 @@ var (
 	ErrStoppedEngine = errors.New("stopped engine")
 	// ErrStartedEngine возвращается если движок консенсуса уже работает
 	ErrStartedEngine = errors.New("started engine")
+
+	// Возвращается когда при сборе голосов, валидатор получает голос который уже добавлен в агрегат
+	ErrAlreadyVoted = errors.New("already voted")
 )

@@ -1,13 +1,8 @@
 package types
 
-// RequestEvent is posted to propose a proposal
-type RequestEvent struct {
-	Proposal
-}
-
-// MessageEvent событие отправления или получения консенсусных сообщений
+// MessageEvent событие сообщения, отправляется и принимается консенсусом
 type MessageEvent struct {
-	Code    uint64
+	Code    uint8
 	Payload []byte
 }
 

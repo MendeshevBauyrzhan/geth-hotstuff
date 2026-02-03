@@ -7,28 +7,20 @@ type Domain uint8
 // предоставлена в тексте дипломной работы
 const (
 	DomainPropose Domain = iota
-	// DomainNewView пространство подписей лидера над новым блоком
-	DomainNewView Domain = iota
-	// Пространство подписей узла над агрегатом
 	DomainVote
-	// Пространство подписей при агрегации в QC
-	DomainQC
 )
 
 const (
-	DSTNewView = "HOTSTUFF_NEWVIEW_BLS12381G1_XMD:SHA-256_SSWU_RO_"
+	DSTPropose = "HOTSTUFF_PROPOSE_BLS12381G1_XMD:SHA-256_SSWU_RO_"
 	DSTVote    = "HOTSTUFF_VOTE_BLS12381G2_XMD:SHA-256_SSWU_RO_"
-	DSTQC      = "HOTSTUFF_QC_BLS12381G1_XMD:SHA-256_SSWU_RO_"
 )
 
-func (d Domain) toDST() string {
+func (d Domain) ToDst() string {
 	switch d {
-	case DomainNewView:
-		return DSTNewView
+	case DomainPropose:
+		return DSTPropose
 	case DomainVote:
 		return DSTVote
-	case DomainQC:
-		return DSTQC
 	}
 	return ""
 }

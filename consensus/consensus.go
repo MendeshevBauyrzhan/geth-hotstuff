@@ -93,9 +93,7 @@ type Engine interface {
 	// given engine. Verifying the seal may be done optionally here, or explicitly
 	// via the VerifySeal method.
 	//
-	// VerifyHeader проверяет соответствует ли заголовок блока правилам консенсуса
-	// заданного движка. Проверка готовности блока к вставке в цепочку может быть выполнена опционально здесь,
-	// или явно в методе VerifySeal.
+	// VerifyHeader проверяет заголовок блока на корректность по правилам консенсуса.
 	VerifyHeader(chain ChainHeaderReader, header *types.Header, seal bool) error
 
 	// VerifyHeaders is similar to VerifyHeader, but verifies a batch of headers
@@ -130,7 +128,7 @@ type Engine interface {
 	//
 	// Finalize выполняет финализацию (пост-обработку) блока после выполнения транзакций но
 	// не выполняет транзакции блока. При пост обработке в заголовок блока добавляются
-	// поля которые не могут быть вычислены только после выполнения транзакций блока.
+	// поля которые могут быть вычислены только после выполнения транзакций блока.
 	Finalize(chain ChainHeaderReader, header *types.Header, state *state.StateDB, txs []*types.Transaction,
 		uncles []*types.Header)
 

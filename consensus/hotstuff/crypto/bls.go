@@ -6,13 +6,12 @@ import (
 	blst "github.com/supranational/blst/bindings/go"
 )
 
-// Signable интерфейс типа который может быть подписан
-// методом Sign() из CryptoProvider
-type Signable interface {
+// Crypter интерфейс типа который может быть подписан и затем верифицирован
+type Crypter interface {
 	// Domain возвращает пространство подписей для данного сообщения
 	Domain() Domain
-	// BytesForSign сериализуют сообщение для подписания
-	BytesForSign() []byte
+	// BytesForCrypter сериализуют сообщение для подписания
+	BytesForCrypter() []byte
 }
 
 // Signature интерфейс подписи
@@ -27,10 +26,10 @@ type Key interface {
 
 // CryptoPrivder интерфейс схемы подписания с возможностями агрегации подписей
 type CryptoProvider interface {
-	Sign(msg Signable, sk Key) (Signature, error)
-	Verify(msg Signable, sig Signature, pk Key) (bool, error)
+	Sign(msg Crypter, sk Key) (Signature, error)
+	Verify(msg Crypter, sig Signature, pk Key) (bool, error)
 	Aggregate(sigs ...Signature) (Signature, error)
-	AggregateVerify(msg Signable, sigs Signature, pks []Key) (bool, error)
+	AggregateVerify(msg Crypter, sigs Signature, pks ...Key) (bool, error)
 }
 
 // BLS реализация BLS подписания и агрегации
@@ -38,32 +37,32 @@ type BLS struct {
 }
 
 // Sign подписывает сообщение секретным ключом.
-func (b *BLS) Sign(msg Signable, sk Key) (Signature, error) {
+func (b BLS) Sign(msg Crypter, sk Key) (Signature, error) {
 	// Извлечение домена
-	dst := []byte(msg.Domain().toDST())
+	dst := []byte(msg.Domain().ToDst())
 	// Извлечение секретного ключа
 	_sk, ok := sk.(*SecretKey)
 	if !ok {
 		return nil, fmt.Errorf("invalid secret key")
 	}
 	// Извлечение сообщения
-	_msg := msg.BytesForSign()
+	_msg := msg.BytesForCrypter()
 	// Подпись
 	sig := new(blst.P2Affine).Sign(_sk.sk, _msg, dst)
 	return &P2Affine{sig}, nil
 }
 
 // Verify верифицирует подпись публичным ключом.
-func (b *BLS) Verify(msg Signable, sig Signature, pk Key) (bool, error) {
+func (b BLS) Verify(msg Crypter, sig Signature, pk Key) (bool, error) {
 	// Извлечение домена
-	dst := []byte(msg.Domain().toDST())
+	dst := []byte(msg.Domain().ToDst())
 	// Извлечение публичного ключа
 	_pk, ok := pk.(*PublicKey)
 	if !ok {
 		return false, fmt.Errorf("invalid secret key")
 	}
 	// Извлечение сообщения
-	_msg := msg.BytesForSign()
+	_msg := msg.BytesForCrypter()
 	// Извлечение подписи
 	_sig, ok := sig.(*P2Affine)
 	if !ok {
@@ -77,7 +76,7 @@ func (b *BLS) Verify(msg Signable, sig Signature, pk Key) (bool, error) {
 }
 
 // Aggregate производит аггрегацию подписей
-func (b *BLS) Aggregate(sigs ...Signature) (Signature, error) {
+func (b BLS) Aggregate(sigs ...Signature) (Signature, error) {
 	// Преобразование в срез *blst.P2Affine
 	p2Affines := make([]*blst.P2Affine, len(sigs))
 	for i, sig := range sigs {
@@ -95,11 +94,11 @@ func (b *BLS) Aggregate(sigs ...Signature) (Signature, error) {
 	return &P2Affine{aggregate.ToAffine()}, nil
 }
 
-func (b *BLS) AggregateVerify(msg Signable, sig Signature, pks []Key) (bool, error) {
+func (b BLS) AggregateVerify(msg Crypter, sig Signature, pks ...Key) (bool, error) {
 	// Извлечение домена
-	dst := []byte(msg.Domain().toDST())
+	dst := []byte(msg.Domain().ToDst())
 	// Извлечение сообщения
-	_msg := msg.BytesForSign()
+	_msg := msg.BytesForCrypter()
 	// Извлечение подписи
 	_sig, ok := sig.(*P2Affine)
 	if !ok {
@@ -139,13 +138,13 @@ type P2Affine struct {
 }
 
 // Bytes сериализует подпись.
-func (pk PublicKey) Bytes() []byte {
+func (pk *PublicKey) Bytes() []byte {
 	return pk.pk.Serialize()
 }
 
 // String преобразует в строку сериализовнную подпись.
-func (pk *PublicKey) String() (string, error) {
-	return string(pk.pk.Serialize()), nil
+func (pk *PublicKey) String() string {
+	return string(pk.pk.Serialize())
 }
 
 func (pk *PublicKey) Equals(pk2 PublicKey) bool {

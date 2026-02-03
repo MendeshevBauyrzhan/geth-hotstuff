@@ -1,209 +1,178 @@
-// Copyright 2017 The go-ethereum Authors
-// This file is part of the go-ethereum library.
-//
-// The go-ethereum library is free software: you can redistribute it and/or modify
-// it under the terms of the GNU Lesser General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// The go-ethereum library is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU Lesser General Public License for more details.
-//
-// You should have received a copy of the GNU Lesser General Public License
-// along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
-
 package core
 
 import (
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/consensus/istanbul"
-	istanbulcommon "github.com/ethereum/go-ethereum/consensus/istanbul/common"
-	ibfttypes "github.com/ethereum/go-ethereum/consensus/istanbul/ibft/types"
+	"math/big"
+
+	ethtypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// Start implements core.Engine.Start
-func (c *core) Start() error {
-	// Tests will handle events itself, so we have to make subscribeEvents()
-	// be able to call in test.
+// timeoutEvent событие тайм-аута раунда
+type timeoutEvent struct{}
+
+// Start начало работы Pacemaker.
+func (c *HotStuffPacemaker) Start() error {
+	// подписка на события
 	c.subscribeEvents()
+	// добавляем в группу ожидания одну задачу
 	c.handlerWg.Add(1)
 	go c.handleEvents()
-
-	// Start a new round from last sequence + 1
-	c.startNewRound(common.Big0)
-
+	// непосредественное начало работы Pacemaker
+	c.startPacemaker()
 	return nil
 }
 
-// Stop implements core.Engine.Stop
-func (c *core) Stop() error {
+// Stop конец работы Pacemaker.
+func (c *HotStuffPacemaker) Stop() error {
+	// остановка таймера
 	c.stopTimer()
+	// отписываемся от событий
 	c.unsubscribeEvents()
-
+	// ждём оканчания горутин
 	c.handlerWg.Wait()
 	return nil
 }
 
-// ----------------------------------------------------------------------------
-
-// Subscribe both internal and external events
-func (c *core) subscribeEvents() {
-	c.events = c.backend.EventMux().Subscribe(
-		// external events
-		istanbul.RequestEvent{},
-		istanbul.MessageEvent{},
-		// internal events
-		backlogEvent{},
+// subscribeEvents ядро подписывается на внутренние и внешние события
+func (c *HotStuffPacemaker) subscribeEvents() {
+	// подписка на события сообщений
+	c.msgevent = c.backend.EventMux().Subscribe(
+		// external msgevent
+		types.MessageEvent{},
 	)
+	// подписка на таймерное событие
 	c.timeoutSub = c.backend.EventMux().Subscribe(
 		timeoutEvent{},
 	)
+	// подписка на событие финализации раунда
 	c.finalCommittedSub = c.backend.EventMux().Subscribe(
-		istanbul.FinalCommittedEvent{},
+		types.FinalCommittedEvent{},
 	)
 }
 
-// Unsubscribe all events
-func (c *core) unsubscribeEvents() {
-	c.events.Unsubscribe()
+// unsubscribeEvents отписывается от событий на которые ранее были подписаны.
+func (c *HotStuffPacemaker) unsubscribeEvents() {
+	c.msgevent.Unsubscribe()
 	c.timeoutSub.Unsubscribe()
 	c.finalCommittedSub.Unsubscribe()
 }
 
-func (c *core) handleEvents() {
-	// Clear state
+// handleEvents запускается в начале работы Pacemaker и отслеживает события в горутине
+func (c *HotStuffPacemaker) handleEvents() {
+	// очищение состояния
 	defer func() {
 		c.current = nil
 		c.handlerWg.Done()
 	}()
 
+	// прием событий в цикле
 	for {
 		select {
-		case event, ok := <-c.events.Chan():
+		// если пришло сообщение
+		case event, ok := <-c.msgevent.Chan():
 			if !ok {
 				return
 			}
-
-			// A real event arrived, process interesting content
-			switch ev := event.Data.(type) {
-			case istanbul.RequestEvent:
-
-				r := &istanbul.Request{
-					Proposal: ev.Proposal,
-				}
-				err := c.handleRequest(r)
-				if err == istanbulcommon.ErrFutureMessage {
-					c.storeRequestMsg(r)
-				}
-			case istanbul.MessageEvent:
-
-				if err := c.handleMsg(ev.Payload); err == nil {
-					c.backend.Gossip(c.valSet, ev.Code, ev.Payload)
-				}
-			case backlogEvent:
-				// No need to check signature for internal messages
-				if err := c.handleCheckedMsg(ev.msg, ev.src); err == nil {
-					p, err := ev.msg.Payload()
-					if err != nil {
-						c.logger.Warn("Get message payload failed", "err", err)
-						continue
-					}
-					c.backend.Gossip(c.valSet, ev.msg.Code, p)
-				}
-			}
+			c.handleMsg(event.Data.(types.MessageEvent).Payload)
+		// если пришел сигнал таймаута
 		case _, ok := <-c.timeoutSub.Chan():
 			if !ok {
 				return
 			}
 			c.handleTimeoutMsg()
-		case event, ok := <-c.finalCommittedSub.Chan():
+		// если пришло событие о финализации раунда
+		case _, ok := <-c.finalCommittedSub.Chan():
 			if !ok {
 				return
 			}
-			switch event.Data.(type) {
-			case istanbul.FinalCommittedEvent:
-				c.handleFinalCommitted()
-			}
+			c.handleFinalCommitted()
 		}
 	}
 }
 
-// sendEvent sends events to mux
-func (c *core) sendEvent(ev interface{}) {
-	c.backend.EventMux().Post(ev)
-}
-
-func (c *core) handleMsg(payload []byte) error {
+// handleMsg обрабатывает полученное сообщение
+func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 	logger := c.logger.New()
 
-	// Decode message and check its signature
-	msg := new(ibfttypes.Message)
-	if err := msg.FromPayload(payload, c.validateFn); err != nil {
-		logger.Error("Failed to decode message from payload", "err", err)
-		return err
+	// декодирование сообщения
+	msg := new(types.Message)
+	if err := rlp.DecodeBytes(payload, msg); err != nil {
+		logger.Error("Failed to decode message", "err", err)
+		return
 	}
-
-	// Only accept message if the address is valid
-	_, src := c.valSet.GetByAddress(msg.Address)
-	if src == nil {
+	// проверка домена сообщения
+	if msg.Dom.ToDst() == "" {
+		return
+	}
+	// проверка того что узел отправивший сообщение находиться в списке валидаторов
+	if _, ok := c.valSet.In(msg.Validator); !ok {
 		logger.Error("Invalid address in message", "msg", msg)
-		return istanbul.ErrUnauthorizedAddress
+		return
 	}
+	// проверяем то что представление сообщения больше чем highQC.viewNumber
+	if c.highQC.View.Round <= msg.View.Round {
+		return
+	}
+	// проверяем саму подпись
+	verify, err := c.bls.Verify(msg, msg.Signature, &msg.Validator.PublicKey)
+	if err != nil {
+		logger.Error("Failed to verify signature", "err", err)
+		return
+	}
+	if !verify {
+		logger.Error("Invalid signature", "err", err)
+		return
+	}
+	// проверяем агрегат
+	// извлечение публичных ключей
+	pks := make([]crypto.Key, 0, (c.valSet.Size()-1)/2)
+	for _, val := range c.valSet {
+		pks = append(pks, &val.PublicKey)
+	}
+	if ok, _ := c.bls.AggregateVerify(msg.Justify, msg.Justify.Sig, pks...); !ok {
+		return
+	}
+	// выполняем действия в соответствии с типом сообщения
+	switch msg.Dom {
+		case crypto.DomainPropose:
+			// проверяем то что отправитель является валидатором раунда
+			if c.valSet.CalcProposer(msg.View.Round) != *msg.Validator {
+				return
+			}
+			// извлекаем блок из сообщения
+			proposal := msg.Msg.(types.Proposal)
+			// сравниваем высоту блока с высотой представления
+			if new(big.Int).SetUint64(msg.View.Sequence) != proposal.Number() {
+				return
+			}
+			// верификация блока
+			if _, err = c.backend.Verify(proposal); err != nil {
+				return
+			}
 
-	return c.handleCheckedMsg(msg, src)
+		case crypto.DomainVote:
+			// проверяем являемся ли мы лидером в данном раунде
+			if c.valSet.CalcProposer(msg.View.Round) != c.backend.Self {
+				return
+			}
+			// проверяем ждем ли мы сообщения vote
+
+		}
+	}
 }
 
-func (c *core) handleCheckedMsg(msg *ibfttypes.Message, src istanbul.Validator) error {
-	logger := c.logger.New("address", c.address, "from", src)
-
-	// Store the message if it's a future message
-	testBacklog := func(err error) error {
-		if err == istanbulcommon.ErrFutureMessage {
-			c.storeBacklog(msg, src)
-		}
-
-		return err
-	}
-
-	switch msg.Code {
-	case ibfttypes.MsgPreprepare:
-		err := c.handlePreprepare(msg, src)
-		return testBacklog(err)
-	case ibfttypes.MsgPrepare:
-		err := c.handlePrepare(msg, src)
-		return testBacklog(err)
-	case ibfttypes.MsgCommit:
-		err := c.handleCommit(msg, src)
-		return testBacklog(err)
-	case ibfttypes.MsgRoundChange:
-		err := c.handleRoundChange(msg, src)
-		return testBacklog(err)
-	default:
-		logger.Error("Invalid message", "msg", msg)
-	}
-
-	return istanbulcommon.ErrInvalidMessage
+// handleTimeoutMsg обрабатывает полученный сигнал таймаута
+func (c *HotStuffPacemaker) handleTimeoutMsg() {
+	logger := c.logger.New()
+	logger.Trace("Received a timeout message")
+	c.current.Proposal = nil
 }
 
-func (c *core) handleTimeoutMsg() {
-	// If we're not waiting for round change yet, we can try to catch up
-	// the max round with F+1 round change message. We only need to catch up
-	// if the max round is larger than current round.
-	if !c.waitingForRoundChange {
-		maxRound := c.roundChangeSet.MaxRound(c.valSet.F() + 1)
-		if maxRound != nil && maxRound.Cmp(c.current.Round()) > 0 {
-			c.sendRoundChange(maxRound)
-			return
-		}
-	}
-
-	lastProposal, _ := c.backend.LastProposal()
-	if lastProposal != nil && lastProposal.Number().Cmp(c.current.Sequence()) >= 0 {
-		c.logger.Trace("round change timeout, catch up latest sequence", "number", lastProposal.Number().Uint64())
-		c.startNewRound(common.Big0)
-	} else {
-		c.sendNextRoundChange()
-	}
+// handleFinalCommitted обрабатывает событие финализации раунда
+func (c *HotStuffPacemaker) handleFinalCommitted() error {
+	logger := c.logger.New()
+	logger.Trace("Received a final committed proposal")
+	return nil
 }
