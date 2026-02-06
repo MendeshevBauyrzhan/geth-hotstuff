@@ -1,9 +1,8 @@
-package core
+package pacemaker
 
 import (
 	"math/big"
 
-	ethtypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	"github.com/ethereum/go-ethereum/rlp"
@@ -14,13 +13,28 @@ type timeoutEvent struct{}
 
 // Start начало работы Pacemaker.
 func (c *HotStuffPacemaker) Start() error {
+	/*
+		// переменные конечного автомата
+			currentView *hottypes.View
+			lockedQC    hottypes.QC
+			highQC      hottypes.QC
+			qcMu        sync.Mutex
+			bls         crypto.BLS
+
+			// контекст Pacemaker
+			pacemakerCtx context.Context
+			// функция отмены контекста
+			pacemakerCancel context.CancelFunc
+	*/
+
 	// подписка на события
 	c.subscribeEvents()
-	// добавляем в группу ожидания одну задачу
-	c.handlerWg.Add(1)
+
+	c.highQC = c.qcchain.GetLastQC()
+
 	go c.handleEvents()
-	// непосредественное начало работы Pacemaker
-	c.startPacemaker()
+	go c.loop()
+
 	return nil
 }
 
@@ -35,7 +49,7 @@ func (c *HotStuffPacemaker) Stop() error {
 	return nil
 }
 
-// subscribeEvents ядро подписывается на внутренние и внешние события
+// subscribeEvents подписка на события отправляемые клиентом
 func (c *HotStuffPacemaker) subscribeEvents() {
 	// подписка на события сообщений
 	c.msgevent = c.backend.EventMux().Subscribe(
@@ -46,7 +60,7 @@ func (c *HotStuffPacemaker) subscribeEvents() {
 	c.timeoutSub = c.backend.EventMux().Subscribe(
 		timeoutEvent{},
 	)
-	// подписка на событие финализации раунда
+	// подписка на событие финализации блока
 	c.finalCommittedSub = c.backend.EventMux().Subscribe(
 		types.FinalCommittedEvent{},
 	)
@@ -75,7 +89,7 @@ func (c *HotStuffPacemaker) handleEvents() {
 			if !ok {
 				return
 			}
-			c.handleMsg(event.Data.(types.MessageEvent).Payload)
+			go c.handleMsg(event.Data.(types.MessageEvent).Payload)
 		// если пришел сигнал таймаута
 		case _, ok := <-c.timeoutSub.Chan():
 			if !ok {
@@ -107,12 +121,12 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 		return
 	}
 	// проверка того что узел отправивший сообщение находиться в списке валидаторов
-	if _, ok := c.valSet.In(msg.Validator); !ok {
+	if _, ok := c.validators.In(msg.Validator); !ok {
 		logger.Error("Invalid address in message", "msg", msg)
 		return
 	}
 	// проверяем то что представление сообщения больше чем highQC.viewNumber
-	if c.highQC.View.Round <= msg.View.Round {
+	if c.getHighQC().View.Round <= msg.View.Round {
 		return
 	}
 	// проверяем саму подпись
@@ -127,8 +141,8 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 	}
 	// проверяем агрегат
 	// извлечение публичных ключей
-	pks := make([]crypto.Key, 0, (c.valSet.Size()-1)/2)
-	for _, val := range c.valSet {
+	pks := make([]crypto.Key, 0, (c.validators.Size()-1)/2)
+	for _, val := range c.validators {
 		pks = append(pks, &val.PublicKey)
 	}
 	if ok, _ := c.bls.AggregateVerify(msg.Justify, msg.Justify.Sig, pks...); !ok {
@@ -136,28 +150,36 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 	}
 	// выполняем действия в соответствии с типом сообщения
 	switch msg.Dom {
-		case crypto.DomainPropose:
-			// проверяем то что отправитель является валидатором раунда
-			if c.valSet.CalcProposer(msg.View.Round) != *msg.Validator {
-				return
-			}
-			// извлекаем блок из сообщения
-			proposal := msg.Msg.(types.Proposal)
-			// сравниваем высоту блока с высотой представления
-			if new(big.Int).SetUint64(msg.View.Sequence) != proposal.Number() {
-				return
-			}
-			// верификация блока
-			if _, err = c.backend.Verify(proposal); err != nil {
-				return
-			}
-
-		case crypto.DomainVote:
-			// проверяем являемся ли мы лидером в данном раунде
-			if c.valSet.CalcProposer(msg.View.Round) != c.backend.Self {
-				return
-			}
-			// проверяем ждем ли мы сообщения vote
+	case crypto.DomainPropose:
+		// проверяем то что отправитель является валидатором раунда
+		if c.validators.CalcProposer(msg.View.Round) != *msg.Validator {
+			return
+		}
+		// извлекаем блок из сообщения
+		proposal := msg.Msg.(types.Proposal)
+		// сравниваем высоту блока с высотой представления
+		if new(big.Int).SetUint64(msg.View.Sequence) != proposal.Number() {
+			return
+		}
+		// верификация блока
+		if _, err = c.backend.Verify(proposal); err != nil {
+			return
+		}
+		// добавляем блок и сертификат кворума в QCChain
+		// (сертификат кворума указывает на прошлый блок)
+		c.qcchain.AddQC(msg.View.Round, &types.QCExtra{
+			QC:       msg.Justify,
+			Proposal: proposal,
+		})
+	case crypto.DomainVote:
+		// проверяем являемся ли мы лидером в данном раунде
+		if c.validators.CalcProposer(msg.View.Round) != c.backend.Self {
+			return
+		}
+		// проверяем есть ли у нас право участия в раунде консенсуса
+		// для этого проверяем то что highQC находиться на на 1 раунд ниже
+		// чем раунд сообщения
+		if c.getHighQC().View.Round == msg.View.Round-1 {
 
 		}
 	}
@@ -165,14 +187,11 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 
 // handleTimeoutMsg обрабатывает полученный сигнал таймаута
 func (c *HotStuffPacemaker) handleTimeoutMsg() {
-	logger := c.logger.New()
-	logger.Trace("Received a timeout message")
-	c.current.Proposal = nil
+	// TODO: impelement me
 }
 
 // handleFinalCommitted обрабатывает событие финализации раунда
 func (c *HotStuffPacemaker) handleFinalCommitted() error {
-	logger := c.logger.New()
-	logger.Trace("Received a final committed proposal")
+	// TODO: implement me
 	return nil
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/consensus"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	hotcore "github.com/ethereum/go-ethereum/consensus/hotstuff/core"
 	hotcrypto "github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	istanbulcommon "github.com/ethereum/go-ethereum/consensus/istanbul/common"
@@ -37,14 +36,15 @@ var (
 // HotStuffBackend структура бэкенда протокола HotStuff
 type HotStuffBackend struct {
 	// конфиг консенсуса
-	config *hotcommon.Config
+	Config *hotcommon.Config
 
 	// пара ключей
 	privateKey *hotcrypto.SecretKey
 	// адрес самого узла
 	Self hottypes.Validator
+	Vals hottypes.Validators
 
-	pacemaker *hotcore.HotStuffPacemaker
+	pacemaker Pacemaker
 	// флаг запуска ядра
 	pacemakerStarted bool
 	// мьютекс доступа к переменным ядра
@@ -86,12 +86,12 @@ func (sb *HotStuffBackend) EventMux() *event.TypeMux {
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) Broadcast(valSet hottypes.Validators, code uint64, payload []byte) error {
+func (sb *HotStuffBackend) Broadcast(vals hottypes.Validators, code uint64, payload []byte) error {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) Gossip(valSet hottypes.Validators, code uint64, payload []byte) error {
+func (sb *HotStuffBackend) Gossip(vals hottypes.Validators, code uint64, payload []byte) error {
 	//TODO implement me
 	panic("implement me")
 }

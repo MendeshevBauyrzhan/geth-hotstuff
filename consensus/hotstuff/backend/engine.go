@@ -26,7 +26,7 @@ func (sb *HotStuffBackend) VerifyHeader(chain consensus.ChainHeaderReader, heade
 	}
 
 	// проверяем то что временная метка блока укладывается во временное окно
-	adjustedTimeNow := time.Now().Add(time.Duration(sb.config.AllowedFutureBlockTime) * time.Second).Unix()
+	adjustedTimeNow := time.Now().Add(time.Duration(sb.Config.AllowedFutureBlockTime) * time.Second).Unix()
 	if header.Time > uint64(adjustedTimeNow) {
 		return consensus.ErrFutureBlock
 	}

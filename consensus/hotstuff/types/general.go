@@ -44,26 +44,3 @@ func (v *View) DecodeRLP(s *rlp.Stream) error {
 	v.Round, v.Sequence = view.Round, view.Sequence
 	return nil
 }
-
-// Cmp сравнивает x и y и возвращает:
-//
-//	-1 if v <  y
-//	 0 if v == y
-//	+1 if v >  y
-func (v *View) Cmp(y *View) int {
-	if v.Sequence != y.Sequence {
-		if v.Sequence > y.Sequence {
-			return 1
-		} else {
-			return -1
-		}
-	}
-	if v.Round != y.Round {
-		if v.Round > y.Round {
-			return 1
-		} else {
-			return -1
-		}
-	}
-	return 0
-}

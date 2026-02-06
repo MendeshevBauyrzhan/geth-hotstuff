@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"io"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
@@ -34,7 +36,19 @@ func (m *Message) BytesForCrypter() []byte {
 	// подписываются лишь часть сообщения зависящая от его типа
 	// и раунд консенсуса
 	buf := new(bytes.Buffer)
-	err := rlp.Encode(buf, []interface{}{m.Msg, *m.View})
+
+	var blockHash common.Hash
+	var parentHash common.Hash
+	switch m.Msg.(type) {
+	case *ProposeBlock:
+		parentHash = m.Msg.(ProposeBlock).Proposal.(*types.Block).ParentHash()
+		blockHash = m.Msg.(ProposeBlock).Proposal.Hash()
+	case *Vote:
+		parentHash = m.Msg.(Vote).ParentHash
+		blockHash = m.Msg.(Vote).BlockHash
+	}
+
+	err := rlp.Encode(buf, []interface{}{blockHash, parentHash, *m.View})
 	if err != nil {
 		return nil
 	}

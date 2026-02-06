@@ -1,61 +1,75 @@
 package types
 
 import (
-	"bytes"
 	"sync"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/rlp"
 )
+
+type QCExtra struct {
+	QC *QC
+	// hashes[0] -- хэш самого блока
+	// hashes[1] -- хэш родительского блока
+	hashes   [2]common.Hash
+	Proposal Proposal
+}
 
 // QCChain симуляция цепочки QC (временно)
 type QCChain struct {
-	chain map[uint64]*QC
+	Chain map[uint64]*QCExtra
 	mu    sync.Mutex
 }
 
-// AddQC добавляет QC в БД
-func (p QCChain) AddQC(viewNumber uint64, qc QC) bool {
+// Add добавляет QC в БД
+func (p *QCChain) Add(viewNumber uint64, qc *QCExtra) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if _, exists := p.chain[viewNumber]; !exists {
+	if _, exists := p.Chain[viewNumber]; !exists {
 		return false
 	}
-	p.chain[viewNumber] = &qc
+	p.Chain[viewNumber] = qc
 	return true
 }
 
-// AddQC удаляет QC из БД
-func (p QCChain) RemoveQC(viewNumber uint64) {
+// Add удаляет QC из БД
+func (p *QCChain) Remove(viewNumber uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	delete(p.chain, viewNumber)
+	delete(p.Chain, viewNumber)
 }
 
-// GetQC удаляет QC из БД
-func (p QCChain) GetQC(viewNumber uint64) (*QC, bool) {
+// Get удаляет QC из БД
+func (p *QCChain) Get(viewNumber uint64) (*QCExtra, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	qc, ok := p.chain[viewNumber]
+	qc, ok := p.Chain[viewNumber]
 	return qc, ok
 }
 
-// GetLastQC возвращает QC на последнем View
-func (p QCChain) GetLastQC() (*QC, uint64) {
+// GetLast возвращает QC на последнем View
+func (p *QCChain) GetLast() (*QCExtra, uint64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	// функция должна найти highQC в симуляции цепочки QC
+	// при этом нужно учитвать что в QCChain могут быть разрывы
+	// поэтому нужно начинать с максимального по view QC
+	// и дальше идти по цепочке назад пока не обнаружим разрыв
+	// первый после разрыва QC и будет highQC
+	// если же разрыв не был обнаружен то значит highQC это и есть
+	// максимальный по view QC
+
 	var maxViewNumber uint64 = 0
-	for viewNumber, _ := range p.chain {
+	for viewNumber, _ := range p.Chain {
 		if viewNumber > maxViewNumber {
 			maxViewNumber = viewNumber
 		}
 	}
-	return p.chain[maxViewNumber], maxViewNumber
+	return p.Chain[maxViewNumber], maxViewNumber
 }
 
 // ProposeBlock как Vote но содержит сам блок вместо хэша.
@@ -66,7 +80,8 @@ type ProposeBlock struct {
 
 // Vote структура данных голоса за QC
 type Vote struct {
-	BlockHash common.Hash
+	ParentHash common.Hash
+	BlockHash  common.Hash
 }
 
 // QC структура данных сертификата кворума
@@ -79,15 +94,4 @@ type QC struct {
 
 func (qc *QC) Domain() crypto.Domain {
 	return crypto.DomainVote
-}
-
-func (qc *QC) BytesForCrypter() []byte {
-	// подписываются лишь часть сообщения зависящая от его типа
-	// и раунд консенсуса
-	buf := new(bytes.Buffer)
-	err := rlp.Encode(buf, []interface{}{qc.PreviousBlockHash, *qc.View})
-	if err != nil {
-		return nil
-	}
-	return buf.Bytes()
 }

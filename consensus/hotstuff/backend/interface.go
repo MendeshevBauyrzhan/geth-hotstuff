@@ -14,9 +14,9 @@ type Backend interface {
 	// EventMux возвращает используемый мьютекс отправки/приемы событий.
 	EventMux() *event.TypeMux
 	// Broadcast отправляет сообщение всем валидаторам включая себя.
-	Broadcast(valSet hottypes.Validators, code uint64, payload []byte) error
+	Broadcast(vals hottypes.Validators, code uint64, payload []byte) error
 	// Gossip отправляем сообщение всем валидаторам кроме себя.
-	Gossip(valSet hottypes.Validators, code uint64, payload []byte) error
+	Gossip(vals hottypes.Validators, code uint64, payload []byte) error
 	// Commit отправляет блок на утверждение клиенту.
 	Commit(proposal hottypes.Proposal, sequence uint64) error
 	// Verify проверяет блок на валидность по правилам консенсуса.
@@ -34,4 +34,13 @@ type Backend interface {
 // Engine консенсусный движок HotStuff.
 type BFTEngine interface {
 	consensus.Engine
+}
+
+// Pacemaker интерфейс ядра протокола HotStuff
+type Pacemaker interface {
+	New(Backend) Pacemaker
+	// запуск протокола
+	Start() error
+	// остановка протокола
+	Stop() error
 }

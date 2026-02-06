@@ -5,47 +5,22 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="9a1b4bec-bce1-4de7-8232-f9410dcd6c36" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/hotstuff.go" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/core/qcbuilder.go" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/types/validator.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/core.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/qcbuilder.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/consensus.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/consensus.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/api.go" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/engine.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/engine.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/handler.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/hotstuff.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/hotstuff.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/interface.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/snapshot.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/config.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/config.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/constants.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/constants.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/errors.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/errors.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/backlog.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/commit.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/core.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/core/core.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/events.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/final_committed.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/core/handler.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/core/interface.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/message_set.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/prepare.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/preprepare.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/request.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/roundchange.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/roundstate.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/core/roundstate.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/domain.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/domain.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/engine/engine.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/engine/interface.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/events.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/events.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/core.go" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/handler.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/interface.go" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/qcbuilder.go" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/core/roundstate.go" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/general.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/general.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/message.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/message.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/types.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/types.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/validator/default.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/validator/election.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/validator/interface.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/validator/validator.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/go.mod" beforeDir="false" afterPath="$PROJECT_DIR$/go.mod" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/go.sum" beforeDir="false" afterPath="$PROJECT_DIR$/go.sum" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/validator.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/validator.go" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

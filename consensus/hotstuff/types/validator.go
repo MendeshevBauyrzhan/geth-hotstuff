@@ -27,21 +27,21 @@ func NewValidator(pk crypto.PublicKey, addr common.Address) Validator {
 }
 
 // Size возвращает количество валидаторов в множестве
-func (valSet Validators) Size() uint64 {
-	return uint64(len(valSet))
+func (vals Validators) Size() uint64 {
+	return uint64(len(vals))
 }
 
 // GetByIndex получение валидатора по индексу
-func (valSet Validators) GetByIndex(i uint64) Validator {
-	if i < valSet.Size() {
-		return valSet[i]
+func (vals Validators) GetByIndex(i uint64) Validator {
+	if i < vals.Size() {
+		return vals[i]
 	}
 	return Validator{}
 }
 
-func (valSet Validators) In(v *Validator) (uint64, bool) {
+func (vals Validators) In(v *Validator) (uint64, bool) {
 	var i uint64 = 0
-	for _, val := range valSet {
+	for _, val := range vals {
 		if val == *v {
 			return i, true
 		}
@@ -51,10 +51,10 @@ func (valSet Validators) In(v *Validator) (uint64, bool) {
 }
 
 // CalcProposer вычисляет валидатора нового раунда
-func (valSet Validators) CalcProposer(round uint64) Validator {
-	n := valSet.Size()
+func (vals Validators) CalcProposer(round uint64) Validator {
+	n := vals.Size()
 	if n == 0 {
 		return Validator{}
 	}
-	return valSet[round%n]
+	return vals[round%n]
 }

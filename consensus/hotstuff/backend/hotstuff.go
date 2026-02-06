@@ -4,7 +4,6 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/core"
 	"github.com/ethereum/go-ethereum/consensus/istanbul"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethdb"
@@ -31,7 +30,7 @@ func (sb *HotStuffBackend) Start(chain consensus.ChainHeaderReader, currentBlock
 	sb.hasBadBlock = hasBadBlock
 
 	// запуск Pacemaker
-	sb.pacemaker = core.New(sb, sb.config)
+	sb.pacemaker = sb.pacemaker.New(sb)
 	if err := sb.pacemaker.Start(); err != nil {
 		return err
 	}
