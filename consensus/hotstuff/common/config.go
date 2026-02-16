@@ -15,7 +15,10 @@ type Config struct {
 	// после которого блок считается "из будущего" и не будет принят
 	AllowedFutureBlockTime uint64 `toml:",omitempty"`
 	// список валидаторов
-	Validators []RawValidator `toml:",omitempty"`
+	Validators      []RawValidator `toml:",omitempty"`
+	MinTimeout      uint64         `toml:",omitempty"`
+	MaxTimeoutCount uint64         `toml:",omitempty"`
+	DeltaTimeout    uint64         `toml:",omitempty"`
 }
 
 // конфиг по умолчанию

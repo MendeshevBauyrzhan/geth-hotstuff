@@ -25,7 +25,7 @@ func (sb *HotStuffBackend) Start(chain consensus.ChainHeaderReader, currentBlock
 	}
 	sb.commitCh = make(chan *types.Block, 1)
 
-	sb.chain = chain
+	sb.Chain = chain
 	sb.currentBlock = currentBlock
 	sb.hasBadBlock = hasBadBlock
 

@@ -6,7 +6,6 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
@@ -17,11 +16,11 @@ type Message struct {
 	// часть сообщения зависящая от кода
 	Msg interface{}
 	// раунд консенсуса
-	View *View
+	ViewNumber uint64
 	// сертификат кворума
 	Justify *QC
 	// публичный ключ
-	Validator *Validator
+	ValIndex uint64
 	// подпись
 	Signature crypto.Signature
 }
@@ -38,17 +37,14 @@ func (m *Message) BytesForCrypter() []byte {
 	buf := new(bytes.Buffer)
 
 	var blockHash common.Hash
-	var parentHash common.Hash
 	switch m.Msg.(type) {
 	case *ProposeBlock:
-		parentHash = m.Msg.(ProposeBlock).Proposal.(*types.Block).ParentHash()
 		blockHash = m.Msg.(ProposeBlock).Proposal.Hash()
 	case *Vote:
-		parentHash = m.Msg.(Vote).ParentHash
 		blockHash = m.Msg.(Vote).BlockHash
 	}
 
-	err := rlp.Encode(buf, []interface{}{blockHash, parentHash, *m.View})
+	err := rlp.Encode(buf, []interface{}{blockHash, m.ViewNumber})
 	if err != nil {
 		return nil
 	}
@@ -57,18 +53,18 @@ func (m *Message) BytesForCrypter() []byte {
 
 // EncodeRLP сериализует в RLP формат.
 func (m *Message) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, []interface{}{m.Dom, m.Msg, *m.View, *m.Justify, *m.Validator, m.Signature})
+	return rlp.Encode(w, []interface{}{m.Dom, m.Msg, m.ViewNumber, *m.Justify, m.ValIndex, m.Signature})
 }
 
 // DecodeRLP анмаршалит из RLP формата.
 func (m *Message) DecodeRLP(s *rlp.Stream) error {
 	var msg struct {
-		Dom       crypto.Domain
-		Msg       []byte
-		View      View
-		Justify   QC
-		Validator Validator
-		Signature crypto.Signature
+		Dom        crypto.Domain
+		Msg        []byte
+		ViewNumber uint64
+		Justify    QC
+		ValIndex   uint64
+		Signature  crypto.Signature
 	}
 
 	if err := s.Decode(&msg); err != nil {
@@ -92,6 +88,6 @@ func (m *Message) DecodeRLP(s *rlp.Stream) error {
 		payload = nil
 	}
 
-	m.Dom, m.Msg, m.View, m.Justify, m.Validator, m.Signature = msg.Dom, payload, &msg.View, &msg.Justify, &msg.Validator, msg.Signature
+	m.Dom, m.Msg, m.ViewNumber, m.Justify, m.ValIndex, m.Signature = msg.Dom, payload, msg.ViewNumber, &msg.Justify, msg.ValIndex, msg.Signature
 	return nil
 }

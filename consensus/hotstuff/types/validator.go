@@ -5,56 +5,35 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 )
 
-// Validator описывает валидатора
 type Validator struct {
-	PublicKey crypto.PublicKey
-	Address   common.Address
+	crypto.PublicKey
 }
 
-type Validators []Validator
-
-// String преобразует в строку адрес валидатора.
-func (val Validator) String() string {
-	return val.PublicKey.String() + "|" + val.Address.String()
+type ValidatorSet struct {
+	IndexToVal   map[uint64]Validator
+	valToAddress map[Validator]common.Address
 }
 
-// NewValidator возвращает валидатора с указанным адресом и публичным ключом
-func NewValidator(pk crypto.PublicKey, addr common.Address) Validator {
-	return Validator{
-		PublicKey: pk,
-		Address:   addr,
+func NewValidatorSet() *ValidatorSet {
+	return &ValidatorSet{
+		IndexToVal:   make(map[uint64]Validator),
+		valToAddress: make(map[Validator]common.Address),
 	}
-}
-
-// Size возвращает количество валидаторов в множестве
-func (vals Validators) Size() uint64 {
-	return uint64(len(vals))
 }
 
 // GetByIndex получение валидатора по индексу
-func (vals Validators) GetByIndex(i uint64) Validator {
-	if i < vals.Size() {
-		return vals[i]
+func (vals *ValidatorSet) GetByIndex(i uint64) *Validator {
+	if val, ok := vals.IndexToVal[i]; ok {
+		return &val
 	}
-	return Validator{}
-}
-
-func (vals Validators) In(v *Validator) (uint64, bool) {
-	var i uint64 = 0
-	for _, val := range vals {
-		if val == *v {
-			return i, true
-		}
-		i++
-	}
-	return 0, false
+	return nil
 }
 
 // CalcProposer вычисляет валидатора нового раунда
-func (vals Validators) CalcProposer(round uint64) Validator {
-	n := vals.Size()
+func (vals *ValidatorSet) CalcProposer(round uint64) uint64 {
+	n := len(vals.IndexToVal)
 	if n == 0 {
-		return Validator{}
+		return -1
 	}
-	return vals[round%n]
+	return round % uint64(n)
 }

@@ -39,10 +39,10 @@ type HotStuffBackend struct {
 	Config *hotcommon.Config
 
 	// пара ключей
-	privateKey *hotcrypto.SecretKey
+	SecretKey *hotcrypto.SecretKey
 	// адрес самого узла
-	Self hottypes.Validator
-	Vals hottypes.Validators
+	Self uint64
+	Vals hottypes.ValidatorSet
 
 	pacemaker Pacemaker
 	// флаг запуска ядра
@@ -56,7 +56,7 @@ type HotStuffBackend struct {
 	logger log.Logger
 
 	// читатель блок-чейна по заголовкам блоков
-	chain consensus.ChainHeaderReader
+	Chain consensus.ChainHeaderReader
 
 	// инъекция логики клиента
 	// currentBlock возвращает последний утверждённый блок а также адрес валидатора который утвердил блок
@@ -79,6 +79,7 @@ type HotStuffBackend struct {
 	recentMessages *lru.ARCCache
 	// кэш известных сообщений (хранит хэши полученных сообщений)
 	knownMessages *lru.ARCCache
+	QCStorage     *QCStorage
 }
 
 func (sb *HotStuffBackend) EventMux() *event.TypeMux {
@@ -86,12 +87,18 @@ func (sb *HotStuffBackend) EventMux() *event.TypeMux {
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) Broadcast(vals hottypes.Validators, code uint64, payload []byte) error {
+func (sb *HotStuffBackend) Broadcast(vals *hottypes.ValidatorSet, payload []byte) error {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) Gossip(vals hottypes.Validators, code uint64, payload []byte) error {
+// SendPeer отправка сообщения конкретному пиру
+func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) error {
+	//TODO implement me
+	panic("implement me")
+}
+
+func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorSet, code uint64, payload []byte) error {
 	//TODO implement me
 	panic("implement me")
 }
@@ -127,7 +134,7 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) (time.Duration, er
 	}
 
 	// проверка заголовка блока
-	err := sb.VerifyHeader(sb.chain, block.Header(), false)
+	err := sb.VerifyHeader(sb.Chain, block.Header(), false)
 	// если блок не укладывается во временное окно
 	if err == consensus.ErrFutureBlock {
 		return time.Until(time.Unix(int64(block.Header().Time), 0)), consensus.ErrFutureBlock
@@ -146,12 +153,11 @@ func (sb *HotStuffBackend) HasPropsal(hash common.Hash, number uint64) bool {
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) GetProposer(number uint64) hottypes.Validators {
+func (sb *HotStuffBackend) HasBadProposal(hash common.Hash) bool {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (sb *HotStuffBackend) HasBadProposal(hash common.Hash) bool {
-	//TODO implement me
-	panic("implement me")
+func (sb *HotStuffBackend) CheckDoubleSpend(proposal hottypes.Proposal) error {
+
 }

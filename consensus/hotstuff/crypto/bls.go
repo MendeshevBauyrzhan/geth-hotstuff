@@ -2,7 +2,9 @@ package crypto
 
 import (
 	"fmt"
+	"io"
 
+	"github.com/ethereum/go-ethereum/rlp"
 	blst "github.com/supranational/blst/bindings/go"
 )
 
@@ -17,6 +19,8 @@ type Crypter interface {
 // Signature интерфейс подписи
 type Signature interface {
 	Bytes() []byte
+	rlp.Encoder // требует EncodeRLP(io.Writer) error
+	rlp.Decoder // требует DecodeRLP(*rlp.Stream) error
 }
 
 // Key интерфейс ключа (секретного или публичного)
@@ -135,6 +139,23 @@ type PublicKey struct {
 // P2Affine подпись BLS. Реализует интерфейс Signature.
 type P2Affine struct {
 	sig *blst.P2Affine
+}
+
+func (sig *P2Affine) EncodeRLP(writer io.Writer) error {
+	return rlp.Encode(writer, sig.sig.Serialize())
+}
+
+func (sig *P2Affine) DecodeRLP(stream *rlp.Stream) error {
+	var bytes []byte
+	if err := stream.Decode(&bytes); err != nil {
+		return err
+	}
+	if len(bytes) == 0 {
+		sig.sig = nil
+		return nil
+	}
+	sig.sig = new(blst.P2Affine).Deserialize(bytes)
+	return nil
 }
 
 // Bytes сериализует подпись.

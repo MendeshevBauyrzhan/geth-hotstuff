@@ -14,9 +14,11 @@ type Backend interface {
 	// EventMux возвращает используемый мьютекс отправки/приемы событий.
 	EventMux() *event.TypeMux
 	// Broadcast отправляет сообщение всем валидаторам включая себя.
-	Broadcast(vals hottypes.Validators, code uint64, payload []byte) error
+	Broadcast(vals *hottypes.ValidatorSet, payload []byte) error
+	// SendPeer отправка сообщения конкретному пиру
+	SendPeer(val *hottypes.Validator, payload []byte) error
 	// Gossip отправляем сообщение всем валидаторам кроме себя.
-	Gossip(vals hottypes.Validators, code uint64, payload []byte) error
+	Gossip(vals *hottypes.ValidatorSet, code uint64, payload []byte) error
 	// Commit отправляет блок на утверждение клиенту.
 	Commit(proposal hottypes.Proposal, sequence uint64) error
 	// Verify проверяет блок на валидность по правилам консенсуса.
@@ -25,10 +27,9 @@ type Backend interface {
 	LastProposal() (hottypes.Proposal, hottypes.Validator)
 	// HasPropsal проверяет есть ли этот блок в блок-чейне
 	HasPropsal(hash common.Hash, number uint64) bool
-	// GetProposer возвращает адрес валидатора который утвердил блок на заданной высоте
-	GetProposer(number uint64) hottypes.Validators
 	// HasBadProposal обращается к клиенту и проверяет помечен ли хэш данного блока как не валидный по правилам клиента.
 	HasBadProposal(hash common.Hash) bool
+	CheckDoubleSpend(proposal hottypes.Proposal)
 }
 
 // Engine консенсусный движок HotStuff.

@@ -90,4 +90,8 @@ var (
 
 	// Возвращается когда при сборе голосов, валидатор получает голос который уже добавлен в агрегат
 	ErrAlreadyVoted = errors.New("already voted")
+
+	ErrExistingQC   = errors.New("existing QC on view number")
+	ErrEmptyDB      = errors.New("empty database")
+	ErrInvalidChain = errors.New("invalid chain")
 )

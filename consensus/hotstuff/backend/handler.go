@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// код сообщения нового блока
-	NewBlockMsg = 0x07
 	// код сообщения протокола HotStuff
 	hotstuffMsg = 0x11
 )
