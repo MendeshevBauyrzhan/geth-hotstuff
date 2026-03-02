@@ -99,7 +99,7 @@ type StatusPacket struct {
 
 // NewBlockHashesPacket is the network packet for the block announcements.
 type NewBlockHashesPacket []struct {
-	Hash   common.Hash // Hash of one particular block being announced
+	Hash   common.Hash // BlockHash of one particular block being announced
 	Number uint64      // Number of one particular block being announced
 }
 

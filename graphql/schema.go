@@ -77,7 +77,7 @@ const schema string = `
 
     # Transaction is an Ethereum transaction.
     type Transaction {
-        # Hash is the hash of this transaction.
+        # BlockHash is the hash of this transaction.
         hash: Bytes32!
         # Nonce is the nonce of the account this transaction was generated with.
         nonce: Long!
@@ -160,7 +160,7 @@ const schema string = `
     type Block {
         # Number is the number of this block, starting at 0 for the genesis block.
         number: Long!
-        # Hash is the block hash of this block.
+        # BlockHash is the block hash of this block.
         hash: Bytes32!
         # Parent is the parent block of this block.
         parent: Block

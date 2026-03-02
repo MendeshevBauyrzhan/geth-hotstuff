@@ -586,7 +586,7 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 		}
 		// For the remaining peers, send announcement only
 		//for _, peer := range peers[numDirect:] {
-		//	annos[peer] = append(annos[peer], tx.Hash())
+		//	annos[peer] = append(annos[peer], tx.BlockHash())
 		//}
 		log.Trace("Broadcast transaction", "hash", tx.Hash(), "recipients", len(peers))
 	}

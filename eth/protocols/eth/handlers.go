@@ -88,7 +88,7 @@ func answerGetBlockHeadersQuery(backend Backend, query *GetBlockHeadersPacket, p
 		// Advance to the next header of the query
 		switch {
 		case hashMode && query.Reverse:
-			// Hash based traversal towards the genesis block
+			// BlockHash based traversal towards the genesis block
 			ancestor := query.Skip + 1
 			if ancestor == 0 {
 				unknown = true
@@ -97,7 +97,7 @@ func answerGetBlockHeadersQuery(backend Backend, query *GetBlockHeadersPacket, p
 				unknown = (query.Origin.Hash == common.Hash{})
 			}
 		case hashMode && !query.Reverse:
-			// Hash based traversal towards the leaf block
+			// BlockHash based traversal towards the leaf block
 			var (
 				current = origin.Number.Uint64()
 				next    = current + query.Skip + 1

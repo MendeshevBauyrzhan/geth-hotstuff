@@ -8,11 +8,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/backend"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/log"
 )
@@ -32,20 +33,25 @@ type HotStuffPacemaker struct {
 	finalCommittedSub *event.TypeMuxSubscription
 
 	// множество валидаторов ядра
-	validators *hottypes.ValidatorSet
+	validators  *hottypes.ValidatorList
+	reuseWindow uint64
 
 	// переменные конечного автомата
-	currentView atomic.Uint64
-	isLeader    atomic.Bool
-	lockedQC    *hottypes.QCExtra
-	lockedqcMu  sync.Mutex
-	genericQC   *hottypes.QCExtra
-	genericQCMu sync.Mutex
-	qcStorage   *backend.QCStorage
-	qcbuilder   *QCBuilder
+	currentView      uint64
+	commitQCExtra    *hottypes.RoundSlot
+	lockedqcMu       sync.RWMutex
+	prepareQCExtra   *hottypes.RoundSlot
+	precommitQCExtra *hottypes.RoundSlot
+	precommitMu      sync.RWMutex
+	genericQCMu      sync.RWMutex
+	qcStorage        *db.QCStorage
 
-	roundCh chan struct{}
-	bls     crypto.BLS
+	precommitState *state.StateDB
+	prepareState   *state.StateDB
+
+	roundCh  chan struct{}
+	liederCh chan struct{}
+	bls      crypto.BLS
 
 	// контекст Pacemaker
 	pacemakerCtx context.Context
@@ -56,70 +62,94 @@ type HotStuffPacemaker struct {
 
 	// переменные таймера
 	// количество таймаутов произошедших подряд
-	timeoutCount    uint64
-	minTimeout      time.Duration
-	maxTimeoutCount uint64
-	deltaTimeout    time.Duration
-	timeChan        <-chan time.Time
+	timeoutCount uint64
+	minTimeout   time.Duration
+	maxTimeout   time.Duration
+	deltaTimeout time.Duration
+	timeChan     <-chan time.Time
+
+	vm                 map[uint64]*VoteLot
+	lotMu              map[uint64]*sync.Mutex
+	vmMu               sync.RWMutex
+	timeoutLiederCount atomic.Uint64
 }
 
-// getLockedQC возвращает lockedQC конкурентно
-func (c *HotStuffPacemaker) getLockedQC() *hottypes.QCExtra {
+// getLockedQC возвращает commitQCExtra конкурентно
+func (c *HotStuffPacemaker) getLockedQC() *hottypes.RoundSlot {
+	c.lockedqcMu.RLock()
+	defer c.lockedqcMu.RUnlock()
+	return c.commitQCExtra
+}
+
+func (c *HotStuffPacemaker) setLockedQC(src *hottypes.RoundSlot) {
 	c.lockedqcMu.Lock()
 	defer c.lockedqcMu.Unlock()
-	return c.lockedQC
+	c.commitQCExtra = src
 }
 
-func (c *HotStuffPacemaker) setLockedQC(src *hottypes.QCExtra) {
-	c.lockedqcMu.Lock()
-	defer c.lockedqcMu.Unlock()
-	c.lockedQC = src
+func (c *HotStuffPacemaker) getPrepareQC() *hottypes.RoundSlot {
+	c.genericQCMu.RLock()
+	defer c.genericQCMu.RUnlock()
+	return c.prepareQCExtra
 }
 
-func (c *HotStuffPacemaker) getGenericQC() *hottypes.QCExtra {
+func (c *HotStuffPacemaker) setPrepareQC(qc *hottypes.RoundSlot) {
 	c.genericQCMu.Lock()
 	defer c.genericQCMu.Unlock()
-	return c.genericQC
+	c.prepareQCExtra = qc
 }
 
-func (c *HotStuffPacemaker) setGenericQC(qc *hottypes.QCExtra) {
-	c.genericQCMu.Lock()
-	defer c.genericQCMu.Unlock()
-	c.genericQC = qc
+func (c *HotStuffPacemaker) setPrecommitQC(qc *hottypes.RoundSlot) {
+	c.precommitMu.Lock()
+	defer c.precommitMu.Unlock()
+	c.precommitQCExtra = qc
+}
+
+func (c *HotStuffPacemaker) getPrecommitQC() *hottypes.RoundSlot {
+	c.precommitMu.RLock()
+	defer c.precommitMu.RUnlock()
+	return c.precommitQCExtra
 }
 
 // NewHotStuffPacemaker создает новый объект ядра
 func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
-	return &HotStuffPacemaker{
-		config:          bc.Config,
-		backend:         bc,
-		validators:      &bc.Vals,
-		minTimeout:      time.Duration(bc.Config.MinTimeout) * time.Millisecond,
-		deltaTimeout:    time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
-		maxTimeoutCount: bc.Config.MaxTimeoutCount,
-		roundCh:         make(chan struct{}),
-		qcStorage:       bc.QCStorage,
-		qcbuilder:       NewQCBuilder(),
+	res := &HotStuffPacemaker{
+		config:       bc.Config,
+		backend:      bc,
+		validators:   &bc.Vals,
+		minTimeout:   time.Duration(bc.Config.MinTimeout) * time.Millisecond,
+		deltaTimeout: time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
+		maxTimeout:   time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
+		roundCh:      make(chan struct{}),
+		qcStorage:    bc.QCStorage,
+		vm:           make(map[uint64]*VoteLot),
+		lotMu:        make(map[uint64]*sync.Mutex),
 	}
+	return res
 }
 
 func (c *HotStuffPacemaker) computeTimeout() time.Duration {
 	base := c.minTimeout + time.Duration(len(c.validators.IndexToVal))*c.deltaTimeout
+	base = base * (1 << c.timeoutCount)
 	// экспоненциальный бэкоф
-	if c.timeoutCount > c.maxTimeoutCount {
-		c.timeoutCount = c.maxTimeoutCount
+	// защита от переполнения shift
+	if c.timeoutCount > 30 {
+		c.timeoutCount = 30
 	}
-	return base * (1 << c.timeoutCount)
+	if base > c.maxTimeout {
+		base = c.maxTimeout
+	}
+	return base
 }
 
 // sendVote реализует одноименную функцию отправку голоса из спецификации
-func (c *HotStuffPacemaker) sendVote(viewNumber uint64, justify *hottypes.QC, hash common.Hash) error {
+func (c *HotStuffPacemaker) sendVote(viewNumber uint64) error {
 	msg := &hottypes.Message{
-		Dom:        crypto.DomainVote,
-		Msg:        hottypes.Vote{BlockHash: hash},
-		ViewNumber: viewNumber,
-		Justify:    justify,
-		ValIndex:   c.backend.Self,
+		Dom:            crypto.DomainVote,
+		Content:        hottypes.Vote{BlockHash: c.getPrepareQC().BlockHash, PreviousViewNumber: c.getPrepareQC().UsedViewNumber},
+		UsedViewNumber: viewNumber,
+		QC:             c.getPrepareQC().QC,
+		ValIndex:       c.backend.Self,
 	}
 	var err error
 	msg.Signature, err = c.bls.Sign(msg, c.backend.SecretKey)
@@ -130,13 +160,16 @@ func (c *HotStuffPacemaker) sendVote(viewNumber uint64, justify *hottypes.QC, ha
 	if err = msg.EncodeRLP(buf); err != nil {
 		return err
 	}
-	if err = c.backend.SendPeer(c.validators.GetByIndex(c.validators.CalcProposer(msg.ViewNumber)), buf.Bytes()); err != nil {
+	if err = c.backend.SendPeer(c.validators.GetByIndex(c.validators.CalcProposer(msg.UsedViewNumber)), buf.Bytes()); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (c *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
+	if qc.CurrentViewNumber <= qc.PreviousViewNumber {
+		return false, nil
+	}
 	// проверка 2f+1 подписей, проверка уникальности подписей,
 	// проверка вхождения в список валидаторов
 	signers := make(map[uint64]struct{})
@@ -160,7 +193,7 @@ func (c *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
 	// проверяем агрегат
 	// получение списка публичных ключей
 
-	verify, err := c.bls.AggregateVerify(qc, qc.Sig, publicKeys...)
+	verify, err := c.bls.AggregateVerify(qc, qc.Signature, publicKeys...)
 	if err != nil {
 		return false, err
 	}

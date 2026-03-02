@@ -451,7 +451,7 @@ loop:
 				continue loop
 			}
 			if event.Msg == nil {
-				t.Fatal("expected event.Msg to be set")
+				t.Fatal("expected event.Content to be set")
 			}
 			filter := MsgFilter{
 				Proto: event.Msg.Protocol,

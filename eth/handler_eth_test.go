@@ -535,7 +535,7 @@ func testQuorumTransactionPropagation(t *testing.T, protocol uint) {
 // End Quorum
 
 // Tests that post eth protocol handshake, clients perform a mutual checkpoint
-// challenge to validate each other's chains. Hash mismatches, or missing ones
+// challenge to validate each other's chains. BlockHash mismatches, or missing ones
 // during a fast sync should lead to the peer getting dropped.
 func TestCheckpointChallenge(t *testing.T) {
 	tests := []struct {

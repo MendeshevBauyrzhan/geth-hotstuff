@@ -218,7 +218,7 @@ var bindTests = []struct {
 			   res  bool
 				 str  string
 				 dat  []byte
-				 hash common.Hash
+				 hash common.BlockHash
 			 )
 			 _, err = e.FilterEmpty(nil)
 			 _, err = e.FilterIndexed(nil, []common.Address{}, []*big.Int{})
@@ -1748,10 +1748,10 @@ var bindTests = []struct {
 			defer iter.Close()
 			for iter.Next() {
 				if iter.Event.Addr != addr {
-					t.Fatal("Msg.sender mismatch")
+					t.Fatal("Content.sender mismatch")
 				}
 				if iter.Event.Value.Uint64() != 100 {
-					t.Fatal("Msg.value mismatch")
+					t.Fatal("Content.value mismatch")
 				}
 				gotEvent = true
 				break

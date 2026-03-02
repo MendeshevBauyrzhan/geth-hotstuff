@@ -2375,13 +2375,13 @@ func (s *Syncer) OnStorage(peer SyncPeer, id uint64, hashes [][]common.Hash, slo
 	if len(hashes) != len(slots) {
 		s.lock.Unlock()
 		s.scheduleRevertStorageRequest(req) // reschedule request
-		logger.Warn("Hash and slot set size mismatch", "hashset", len(hashes), "slotset", len(slots))
+		logger.Warn("BlockHash and slot set size mismatch", "hashset", len(hashes), "slotset", len(slots))
 		return errors.New("hash and slot set size mismatch")
 	}
 	if len(hashes) > len(req.accounts) {
 		s.lock.Unlock()
 		s.scheduleRevertStorageRequest(req) // reschedule request
-		logger.Warn("Hash set larger than requested", "hashset", len(hashes), "requested", len(req.accounts))
+		logger.Warn("BlockHash set larger than requested", "hashset", len(hashes), "requested", len(req.accounts))
 		return errors.New("hash set larger than requested")
 	}
 	// Response is valid, but check if peer is signalling that it does not have

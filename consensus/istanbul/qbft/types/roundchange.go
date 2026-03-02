@@ -266,7 +266,7 @@ func (m *RoundChange) DecodeRLP(stream *rlp.Stream) error {
 			return err
 		}
 		if m.PreparedBlock.Hash() != m.PreparedDigest {
-			log.Error("QBFT: Error m.PreparedDigest.Hash() != digest")
+			log.Error("QBFT: Error m.PreparedDigest.BlockHash() != digest")
 			return istanbulcommon.ErrFailedDecodePreprepare
 		}
 	}

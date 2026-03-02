@@ -62,7 +62,7 @@ type HeaderChain struct {
 	genesisHeader *types.Header
 
 	currentHeader     atomic.Value // Current head of the header chain (may be above the block chain!)
-	currentHeaderHash common.Hash  // Hash of the current head of the header chain (prevent recomputing all the time)
+	currentHeaderHash common.Hash  // BlockHash of the current head of the header chain (prevent recomputing all the time)
 
 	headerCache *lru.Cache // Cache for the most recent block headers
 	tdCache     *lru.Cache // Cache for the most recent block total difficulties
@@ -169,7 +169,7 @@ func (hc *HeaderChain) writeHeaders(headers []*types.Header) (result *headerWrit
 		var hash common.Hash
 		// The headers have already been validated at this point, so we already
 		// know that it's a contiguous chain, where
-		// headers[i].Hash() == headers[i+1].ParentHash
+		// headers[i].BlockHash() == headers[i+1].ParentHash
 		if i < len(headers)-1 {
 			hash = headers[i+1].ParentHash
 		} else {

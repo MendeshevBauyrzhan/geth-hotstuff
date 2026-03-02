@@ -1,93 +1,65 @@
 package types
 
 import (
-	"bytes"
-	"io"
-
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// Message
+// MessageEvent событие сообщения. Отправляется и принимается консенсусом.
+type MessageEvent struct {
+	// код сообщения протокола
+	Code uint8
+	// сериализованное представление сообщения
+	Payload []byte
+}
+
+// Message описывает структуру сообщения.
 type Message struct {
 	// код сообщения
 	Dom crypto.Domain
 	// часть сообщения зависящая от кода
-	Msg interface{}
+	Content interface{}
 	// раунд консенсуса
-	ViewNumber uint64
+	UsedViewNumber uint64
 	// сертификат кворума
-	Justify *QC
-	// публичный ключ
+	QC *QC
+	// индекс валидатора
 	ValIndex uint64
-	// подпись
-	Signature crypto.Signature
+	// сжатое представление подписи валидатора
+	Signature []byte
 }
 
-// Domain возвращает пространство подписей для данного сообщения
+// Domain возвращает код сообщения.
 func (m *Message) Domain() crypto.Domain {
 	return m.Dom
 }
 
-// BytesForCrypter сериализуют сообщение для подписания
-func (m *Message) BytesForCrypter() []byte {
-	// подписываются лишь часть сообщения зависящая от его типа
-	// и раунд консенсуса
-	buf := new(bytes.Buffer)
-
-	var blockHash common.Hash
-	switch m.Msg.(type) {
+// BytesForCrypter возвращает сериализованное представление сообщения.
+func (m *Message) BytesForCrypter() ([]byte, error) {
+	var hash common.Hash
+	switch m.Content.(type) {
 	case *ProposeBlock:
-		blockHash = m.Msg.(ProposeBlock).Proposal.Hash()
+		// если был предложен блок то вычисляем его хэш
+		blockHash := m.Content.(ProposeBlock).Proposal.Hash()
+		hash = crypto.RLPHash([]interface{}{blockHash, m.UsedViewNumber})
 	case *Vote:
-		blockHash = m.Msg.(Vote).BlockHash
+		// если это голос за блока то его хэш уже содержиться в сообщений
+		vote := m.Content.(Vote)
+		hash = crypto.RLPHash([]interface{}{vote, m.UsedViewNumber})
 	}
-
-	err := rlp.Encode(buf, []interface{}{blockHash, m.ViewNumber})
-	if err != nil {
-		return nil
-	}
-	return buf.Bytes()
+	return hash[:], nil
 }
 
-// EncodeRLP сериализует в RLP формат.
-func (m *Message) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, []interface{}{m.Dom, m.Msg, m.ViewNumber, *m.Justify, m.ValIndex, m.Signature})
+// ProposeBlock сообщение предложения блока лидером.
+type ProposeBlock struct {
+	// предложение
+	Proposal Proposal
 }
 
-// DecodeRLP анмаршалит из RLP формата.
-func (m *Message) DecodeRLP(s *rlp.Stream) error {
-	var msg struct {
-		Dom        crypto.Domain
-		Msg        []byte
-		ViewNumber uint64
-		Justify    QC
-		ValIndex   uint64
-		Signature  crypto.Signature
-	}
-
-	if err := s.Decode(&msg); err != nil {
-		return err
-	}
-	var payload interface{}
-	switch msg.Dom {
-	case crypto.DomainPropose:
-		var proposeBlock ProposeBlock
-		if err := rlp.DecodeBytes(msg.Msg, &proposeBlock); err != nil {
-			return err
-		}
-		payload = proposeBlock
-	case crypto.DomainVote:
-		var vote Vote
-		if err := rlp.DecodeBytes(msg.Msg, &vote); err != nil {
-			return err
-		}
-		payload = vote
-	default:
-		payload = nil
-	}
-
-	m.Dom, m.Msg, m.ViewNumber, m.Justify, m.ValIndex, m.Signature = msg.Dom, payload, msg.ViewNumber, &msg.Justify, msg.ValIndex, msg.Signature
-	return nil
+// Vote голос валидатора за блок.
+type Vote struct {
+	// номер раунда блока
+	PreviousViewNumber uint64
+	// хэш блока
+	BlockHash common.Hash
 }

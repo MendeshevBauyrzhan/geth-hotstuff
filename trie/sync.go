@@ -42,7 +42,7 @@ const maxFetchesPerDepth = 16384
 // request represents a scheduled or already in-flight state retrieval request.
 type request struct {
 	path []byte      // Merkle path leading to this node for prioritization
-	hash common.Hash // Hash of the node data content to retrieve
+	hash common.Hash // BlockHash of the node data content to retrieve
 	data []byte      // Data content of the node, cached until all subtrees complete
 	code bool        // Whether this is a code entry
 

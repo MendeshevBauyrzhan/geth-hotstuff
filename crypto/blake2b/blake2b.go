@@ -74,26 +74,26 @@ func Sum256(data []byte) [Size256]byte {
 	return sum256
 }
 
-// New512 returns a new hash.Hash computing the BLAKE2b-512 checksum. A non-nil
+// New512 returns a new hash.BlockHash computing the BLAKE2b-512 checksum. A non-nil
 // key turns the hash into a MAC. The key must be between zero and 64 bytes long.
 func New512(key []byte) (hash.Hash, error) { return newDigest(Size, key) }
 
-// New384 returns a new hash.Hash computing the BLAKE2b-384 checksum. A non-nil
+// New384 returns a new hash.BlockHash computing the BLAKE2b-384 checksum. A non-nil
 // key turns the hash into a MAC. The key must be between zero and 64 bytes long.
 func New384(key []byte) (hash.Hash, error) { return newDigest(Size384, key) }
 
-// New256 returns a new hash.Hash computing the BLAKE2b-256 checksum. A non-nil
+// New256 returns a new hash.BlockHash computing the BLAKE2b-256 checksum. A non-nil
 // key turns the hash into a MAC. The key must be between zero and 64 bytes long.
 func New256(key []byte) (hash.Hash, error) { return newDigest(Size256, key) }
 
-// New returns a new hash.Hash computing the BLAKE2b checksum with a custom length.
+// New returns a new hash.BlockHash computing the BLAKE2b checksum with a custom length.
 // A non-nil key turns the hash into a MAC. The key must be between zero and 64 bytes long.
 // The hash size can be a value between 1 and 64 but it is highly recommended to use
 // values equal or greater than:
 // - 32 if BLAKE2b is used as a hash function (The key is zero bytes long).
 // - 16 if BLAKE2b is used as a MAC function (The key is at least 16 bytes long).
-// When the key is nil, the returned hash.Hash implements BinaryMarshaler
-// and BinaryUnmarshaler for state (de)serialization as documented by hash.Hash.
+// When the key is nil, the returned hash.BlockHash implements BinaryMarshaler
+// and BinaryUnmarshaler for state (de)serialization as documented by hash.BlockHash.
 func New(size int, key []byte) (hash.Hash, error) { return newDigest(size, key) }
 
 // F is a compression function for BLAKE2b. It takes as an argument the state

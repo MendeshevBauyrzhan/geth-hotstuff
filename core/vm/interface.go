@@ -83,7 +83,7 @@ type StateDB interface {
 	//GetNonce(common.Address) uint64
 	//SetNonce(common.Address, uint64)
 
-	//GetCodeHash(common.Address) common.Hash
+	//GetCodeHash(common.Address) common.BlockHash
 	//GetCode(common.Address) []byte
 	//SetCode(common.Address, []byte)
 
@@ -94,8 +94,8 @@ type StateDB interface {
 	GetRefund() uint64
 
 	GetCommittedState(common.Address, common.Hash) common.Hash
-	//GetState(common.Address, common.Hash) common.Hash
-	//SetState(common.Address, common.Hash, common.Hash)
+	//GetState(common.Address, common.BlockHash) common.BlockHash
+	//SetState(common.Address, common.BlockHash, common.BlockHash)
 
 	Suicide(common.Address) bool
 	HasSuicided(common.Address) bool

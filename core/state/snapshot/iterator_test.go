@@ -1023,9 +1023,9 @@ func BenchmarkFastAccountIteration(b *testing.B) {
 
 func benchmarkAccountIteration(b *testing.B, iterator func(snap snapshot) AccountIterator) {
 	// Create a diff stack and randomize the accounts across them
-	layers := make([]map[common.Hash][]byte, 128)
+	layers := make([]map[common.BlockHash][]byte, 128)
 	for i := 0; i < len(layers); i++ {
-		layers[i] = make(map[common.Hash][]byte)
+		layers[i] = make(map[common.BlockHash][]byte)
 	}
 	for i := 0; i < b.N; i++ {
 		depth := rand.Intn(len(layers))
@@ -1033,7 +1033,7 @@ func benchmarkAccountIteration(b *testing.B, iterator func(snap snapshot) Accoun
 	}
 	stack := snapshot(emptyLayer())
 	for _, layer := range layers {
-		stack = stack.Update(common.Hash{}, layer, nil, nil)
+		stack = stack.Update(common.BlockHash{}, layer, nil, nil)
 	}
 	// Reset the timers and report all the stats
 	it := iterator(stack)

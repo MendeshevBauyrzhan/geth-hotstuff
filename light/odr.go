@@ -134,7 +134,7 @@ func (req *ReceiptsRequest) StoreResult(db ethdb.Database) {
 	}
 }
 
-// ChtRequest is the ODR request type for retrieving header by Canonical Hash Trie
+// ChtRequest is the ODR request type for retrieving header by Canonical BlockHash Trie
 type ChtRequest struct {
 	Config           *IndexerConfig
 	ChtNum, BlockNum uint64

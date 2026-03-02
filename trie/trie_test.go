@@ -560,7 +560,7 @@ type account struct {
 	Code    []byte
 }
 
-// Benchmarks the trie Commit following a Hash. Since the trie caches the result of any operation,
+// Benchmarks the trie Commit following a BlockHash. Since the trie caches the result of any operation,
 // we cannot use b.N as the number of hashing rouns, since all rounds apart from
 // the first one will be NOOP. As such, we'll use b.N as the number of account to
 // insert into the trie before measuring the hashing.
@@ -896,7 +896,7 @@ func TestCommitSequenceSmallRoot(t *testing.T) {
 	}
 }
 
-// BenchmarkCommitAfterHashFixedSize benchmarks the Commit (after Hash) of a fixed number of updates to a trie.
+// BenchmarkCommitAfterHashFixedSize benchmarks the Commit (after BlockHash) of a fixed number of updates to a trie.
 // This benchmark is meant to capture the difference on efficiency of small versus large changes. Typically,
 // storage tries are small (a couple of entries), whereas the full post-block account trie update is large (a couple
 // of thousand entries)

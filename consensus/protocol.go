@@ -28,9 +28,9 @@ const (
 var (
 	// HotStuffProtocol протокол над Ethereum P2P для консенсус-специфичных сообщений
 	HotStuffProtocol = Protocol{
-		Name:     "hostuff",
+		Name:     "hotstuff",
 		Versions: []uint{HotStuff1},
-		Lengths:  map[uint]uint64{HotStuff1: 5},
+		Lengths:  map[uint]uint64{HotStuff1: 1},
 	}
 
 	// Default: Keep up-to-date with eth/protocol.go

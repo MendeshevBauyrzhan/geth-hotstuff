@@ -2126,7 +2126,7 @@ func (d *Downloader) requestTTL() time.Duration {
 
 // Extra downloader functionality for non-proof-of-work consensus
 
-// Synchronizes with a peer, but only up to the provided Hash
+// Synchronizes with a peer, but only up to the provided BlockHash
 func (d *Downloader) syncWithPeerUntil(p *peerConnection, hash common.Hash, td *big.Int) (err error) {
 	d.mux.Post(StartEvent{})
 	defer func() {

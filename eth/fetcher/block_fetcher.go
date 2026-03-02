@@ -100,7 +100,7 @@ type peerDropFn func(id string)
 // blockAnnounce is the hash notification of the availability of a new block in the
 // network.
 type blockAnnounce struct {
-	hash   common.Hash   // Hash of the block being announced
+	hash   common.Hash   // BlockHash of the block being announced
 	number uint64        // Number of the block being announced (0 = unknown | old protocol)
 	header *types.Header // Header of the block partially reassembled (new protocol)
 	time   time.Time     // Timestamp of the announcement

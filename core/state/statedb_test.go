@@ -483,7 +483,7 @@ func (test *snapshotTest) checkEqual(state, checkstate *StateDB) error {
 			state.GetRefund(), checkstate.GetRefund())
 	}
 	if !reflect.DeepEqual(state.GetLogs(common.Hash{}), checkstate.GetLogs(common.Hash{})) {
-		return fmt.Errorf("got GetLogs(common.Hash{}) == %v, want GetLogs(common.Hash{}) == %v",
+		return fmt.Errorf("got GetLogs(common.BlockHash{}) == %v, want GetLogs(common.BlockHash{}) == %v",
 			state.GetLogs(common.Hash{}), checkstate.GetLogs(common.Hash{}))
 	}
 	return nil
@@ -802,7 +802,7 @@ func TestStateDBAccessList(t *testing.T) {
 			t.Fatalf("scope missing address/slots %v", addrString)
 		}
 		var address = addr(addrString)
-		// convert to common.Hash form
+		// convert to common.BlockHash form
 		var slots []common.Hash
 		var slotMap = make(map[common.Hash]struct{})
 		for _, slotString := range slotStrings {

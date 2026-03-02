@@ -1,4 +1,4 @@
-package backend
+package pacemaker
 
 import (
 	"github.com/ethereum/go-ethereum/common"
@@ -9,17 +9,15 @@ import (
 	"github.com/ethereum/go-ethereum/ethdb"
 )
 
-// Start начинает работу протокола (chain, currentBlock, hasBadBlock передается клиентом)
-func (sb *HotStuffBackend) Start(chain consensus.ChainHeaderReader, currentBlock func() *types.Block, hasBadBlock func(db ethdb.Reader, hash common.Hash) bool) error {
-	sb.pacemakerMu.Lock()
+// Start реализует HotStuffProtocol.
+func (sb *HotStuffPacemaker) Start(chain consensus.ChainHeaderReader, currentBlock func() *types.Block, hasBadBlock func(db ethdb.Reader, hash common.Hash) bool) error {
+	sb.backend.pacemakerMu.Lock()
 	defer sb.pacemakerMu.Unlock()
 	// если pacemaker уже запущен
 	if sb.pacemakerStarted {
 		return hotcommon.ErrStartedEngine
 	}
 
-	// очистка предыдущего состояния
-	sb.proposedBlockHash = common.Hash{}
 	if sb.commitCh != nil {
 		close(sb.commitCh)
 	}
@@ -27,7 +25,6 @@ func (sb *HotStuffBackend) Start(chain consensus.ChainHeaderReader, currentBlock
 
 	sb.Chain = chain
 	sb.currentBlock = currentBlock
-	sb.hasBadBlock = hasBadBlock
 
 	// запуск Pacemaker
 	sb.pacemaker = sb.pacemaker.New(sb)

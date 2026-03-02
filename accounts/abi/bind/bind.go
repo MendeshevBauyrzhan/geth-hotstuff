@@ -380,7 +380,7 @@ func bindTopicTypeGo(kind abi.Type, structs map[string]*tmplStruct) string {
 	// We only convert stringS and bytes to hash, still need to deal with
 	// array(both fixed-size and dynamic-size) and struct.
 	if bound == "string" || bound == "[]byte" {
-		bound = "common.Hash"
+		bound = "common.BlockHash"
 	}
 	return bound
 }
@@ -397,7 +397,7 @@ func bindTopicTypeJava(kind abi.Type, structs map[string]*tmplStruct) string {
 	// We only convert strings and bytes to hash, still need to deal with
 	// array(both fixed-size and dynamic-size) and struct.
 	if bound == "String" || bound == "byte[]" {
-		bound = "Hash"
+		bound = "BlockHash"
 	}
 	return bound
 }

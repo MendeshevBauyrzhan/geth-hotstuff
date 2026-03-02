@@ -321,7 +321,7 @@ const (
 
 var (
 	// this is used in place of actual frame header data.
-	// TODO: replace this when Msg contains the protocol type code.
+	// TODO: replace this when Content contains the protocol type code.
 	zeroHeader = []byte{0xC2, 0x80, 0x80}
 	// sixteen zero bytes
 	zero16 = make([]byte, 16)

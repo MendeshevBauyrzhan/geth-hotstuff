@@ -73,8 +73,8 @@ type Packet interface {
 type GetAccountRangePacket struct {
 	ID     uint64      // Request ID to match up responses with
 	Root   common.Hash // Root hash of the account trie to serve
-	Origin common.Hash // Hash of the first account to retrieve
-	Limit  common.Hash // Hash of the last account to retrieve
+	Origin common.Hash // BlockHash of the first account to retrieve
+	Limit  common.Hash // BlockHash of the last account to retrieve
 	Bytes  uint64      // Soft limit at which to stop returning data
 }
 
@@ -118,8 +118,8 @@ type GetStorageRangesPacket struct {
 	ID       uint64        // Request ID to match up responses with
 	Root     common.Hash   // Root hash of the account trie to serve
 	Accounts []common.Hash // Account hashes of the storage tries to serve
-	Origin   []byte        // Hash of the first storage slot to retrieve (large contract mode)
-	Limit    []byte        // Hash of the last storage slot to retrieve (large contract mode)
+	Origin   []byte        // BlockHash of the first storage slot to retrieve (large contract mode)
+	Limit    []byte        // BlockHash of the last storage slot to retrieve (large contract mode)
 	Bytes    uint64        // Soft limit at which to stop returning data
 }
 

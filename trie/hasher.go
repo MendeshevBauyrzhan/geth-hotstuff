@@ -35,7 +35,7 @@ func (b *sliceBuffer) Reset() {
 	*b = (*b)[:0]
 }
 
-// hasher is a type used for the trie Hash operation. A hasher has some
+// hasher is a type used for the trie BlockHash operation. A hasher has some
 // internal preallocated temp space
 type hasher struct {
 	sha      crypto.KeccakState
@@ -102,7 +102,7 @@ func (h *hasher) hash(n node, force bool) (hashed node, cached node) {
 // holds a live reference to the Key, and must not be modified.
 // The cached
 func (h *hasher) hashShortNodeChildren(n *shortNode) (collapsed, cached *shortNode) {
-	// Hash the short node's child, caching the newly hashed subtree
+	// BlockHash the short node's child, caching the newly hashed subtree
 	collapsed, cached = n.copy(), n.copy()
 	// Previously, we did copy this one. We don't seem to need to actually
 	// do that, since we don't overwrite/reuse keys
@@ -117,7 +117,7 @@ func (h *hasher) hashShortNodeChildren(n *shortNode) (collapsed, cached *shortNo
 }
 
 func (h *hasher) hashFullNodeChildren(n *fullNode) (collapsed *fullNode, cached *fullNode) {
-	// Hash the full node's children, caching the newly hashed subtrees
+	// BlockHash the full node's children, caching the newly hashed subtrees
 	cached = n.copy()
 	collapsed = n.copy()
 	if h.parallel {

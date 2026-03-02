@@ -72,10 +72,10 @@ func TestHashJsonValidation(t *testing.T) {
 		Size   int
 		Error  string
 	}{
-		{"", 62, "json: cannot unmarshal hex string without 0x prefix into Go value of type common.Hash"},
-		{"0x", 66, "hex string has length 66, want 64 for common.Hash"},
-		{"0x", 63, "json: cannot unmarshal hex string of odd length into Go value of type common.Hash"},
-		{"0x", 0, "hex string has length 0, want 64 for common.Hash"},
+		{"", 62, "json: cannot unmarshal hex string without 0x prefix into Go value of type common.BlockHash"},
+		{"0x", 66, "hex string has length 66, want 64 for common.BlockHash"},
+		{"0x", 63, "json: cannot unmarshal hex string of odd length into Go value of type common.BlockHash"},
+		{"0x", 0, "hex string has length 0, want 64 for common.BlockHash"},
 		{"0x", 64, ""},
 		{"0X", 64, ""},
 	}
@@ -296,14 +296,14 @@ func TestHash_Scan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := &Hash{}
 			if err := h.Scan(tt.args.src); (err != nil) != tt.wantErr {
-				t.Errorf("Hash.Scan() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("BlockHash.Scan() error = %v, wantErr %v", err, tt.wantErr)
 			}
 
 			if !tt.wantErr {
 				for i := range h {
 					if h[i] != tt.args.src.([]byte)[i] {
 						t.Errorf(
-							"Hash.Scan() didn't scan the %d src correctly (have %X, want %X)",
+							"BlockHash.Scan() didn't scan the %d src correctly (have %X, want %X)",
 							i, h[i], tt.args.src.([]byte)[i],
 						)
 					}
@@ -339,11 +339,11 @@ func TestHash_Value(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := tt.h.Value()
 			if (err != nil) != tt.wantErr {
-				t.Errorf("Hash.Value() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("BlockHash.Value() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("Hash.Value() = %v, want %v", got, tt.want)
+				t.Errorf("BlockHash.Value() = %v, want %v", got, tt.want)
 			}
 		})
 	}

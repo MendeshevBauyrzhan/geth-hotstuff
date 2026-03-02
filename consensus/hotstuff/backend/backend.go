@@ -1,163 +1,344 @@
 package backend
 
 import (
-	"sync"
+	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/consensus"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
 	hotcrypto "github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
-	istanbulcommon "github.com/ethereum/go-ethereum/consensus/istanbul/common"
 	"github.com/ethereum/go-ethereum/core"
+	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/ethdb"
+	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/log"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/trie"
 	lru "github.com/hashicorp/golang-lru"
 )
 
-const (
-	// fetcherID идентифицирует что блок был получен от HotStuff Engine
-	fetcherID        = "hotstuff"
-	inmemoryPeers    = 40
-	inmemoryMessages = 1024
-)
+// размер кэша сообщений
+const inmemoryMessages = 1024
 
-var (
-	nilUncleHash  = types.CalcUncleHash(nil)                 // Always Keccak256(RLP([])) as uncles are meaningless outside of PoW.
-	nonceAuthVote = hexutil.MustDecode("0xffffffffffffffff") // Magic nonce number to vote on adding a new validator
-	nonceDropVote = hexutil.MustDecode("0x0000000000000000") // Magic nonce number to vote on removing a validator.
-)
-
-// HotStuffBackend структура бэкенда протокола HotStuff
+// HotStuffBackend реализует Backend.
 type HotStuffBackend struct {
-	// конфиг консенсуса
-	Config *hotcommon.Config
-
-	// пара ключей
-	SecretKey *hotcrypto.SecretKey
-	// адрес самого узла
-	Self uint64
-	Vals hottypes.ValidatorSet
-
-	pacemaker Pacemaker
-	// флаг запуска ядра
-	pacemakerStarted bool
-	// мьютекс доступа к переменным ядра
-	pacemakerMu sync.RWMutex
-
-	// мультиплексор событий по типу
-	hotstuffEventMux *event.TypeMux
+	// конфигурация консенсуса
+	config *hotcommon.Config
 	// логгер
 	logger log.Logger
 
-	// читатель блок-чейна по заголовкам блоков
-	Chain consensus.ChainHeaderReader
+	// секретный ключ валидатора
+	secretKey *hotcrypto.SecretKey
+	// индекс валидатора в списке валидаторов
+	self uint64
+	// список валидаторов
+	vals hottypes.ValidatorList
 
-	// инъекция логики клиента
-	// currentBlock возвращает последний утверждённый блок а также адрес валидатора который утвердил блок
-	currentBlock func() *types.Block
-	db           ethdb.Database
-	// hasHadBlock проверяет помечен ли хэш данного блока как не валидный по правилам клиента.
-	hasBadBlock func(db ethdb.Reader, hash common.Hash) bool
-
-	// канал передачи утвержденного блока
-	commitCh chan *types.Block
-	// хэш блока который предложил данный узел в текущем раунде
-	proposedBlockHash common.Hash
-	// мьютекс финализации
-	sealMu sync.Mutex
-
+	// шина событий для сообщений консенсуса
+	hotStuffEventMux *event.TypeMux
 	// распространитель сообщений
 	broadcaster consensus.Broadcaster
 
-	// кэш полученных сообщений (хранит отображение адресов на сообщения)
-	recentMessages *lru.ARCCache
-	// кэш известных сообщений (хранит хэши полученных сообщений)
+	// блок-чейн валидатора
+	blockChain *core.BlockChain
+	// пул транзакций валидатора
+	txpool *core.TxPool
+	// конфигурация цепочки валидатора
+	chainCfg *params.ChainConfig
+	// читатель блок-чейна по заголовкам
+	headerReader consensus.ChainHeaderReader
+
+	// кэш известных сообщений
 	knownMessages *lru.ARCCache
-	QCStorage     *QCStorage
+	// кэш отправленных сообщений
+	sentMessages *lru.ARCCache
+	// цепочка QC
+	qcStorage *db.QCStorage
 }
 
-func (sb *HotStuffBackend) EventMux() *event.TypeMux {
-	//TODO implement me
-	panic("implement me")
+// Gossip отправляет сообщение всем валидаторам кроме себя.
+func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorList, payload []byte) error {
+	// вычисляем хэш сообщения
+	hash := hotcrypto.RLPHash(payload)
+	// добавляем хэш сообщения в кэш отправленных сообщений
+	sb.sentMessages.Add(hash, true)
+	// формируем множество адресатов для распространителя
+	targets := make(map[common.Address]bool)
+	for val, addr := range vals.ValToAddress {
+		// исключаем из множества собственный адрес
+		if vals.IndexToVal[sb.self] != val {
+			targets[addr] = true
+		}
+	}
+	// если распространитель установлен и список адресатов не пустой
+	if sb.broadcaster != nil && len(targets) > 0 {
+		// находим пиры для отправки
+		ps := sb.broadcaster.FindPeers(targets)
+		// для каждого найденного пира
+		for addr, p := range ps {
+			// извлекаем сообщения известные для этого пира
+			addrMsgs, ok := sb.knownMessages.Get(addr)
+			var m *lru.ARCCache
+			// если кэш для этого пира присутствует
+			if ok {
+				m, _ = addrMsgs.(*lru.ARCCache)
+				// если мы уже отправляли этому пира это сообщение
+				// (защита от повторной отправки)
+				if _, k := m.Get(hash); k {
+					// пропускаем отправку для данного пира
+					continue
+				}
+				// если кэш для этого пира отсутствует
+			} else {
+				m, _ = lru.NewARC(inmemoryMessages)
+			}
+			// добавляем хэш отправленного сообщения для этого пира
+			m.Add(hash, true)
+			sb.knownMessages.Add(addr, m)
+			// непосредственная отправка сообщения
+			go p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+		}
+	}
+	return nil
 }
 
-func (sb *HotStuffBackend) Broadcast(vals *hottypes.ValidatorSet, payload []byte) error {
-	//TODO implement me
-	panic("implement me")
+// Broadcast отправляет сообщение всем валидаторам включая себя.
+func (sb *HotStuffBackend) Broadcast(vals *hottypes.ValidatorList, payload []byte) error {
+	// отправка сообщения остальным валидаторам
+	sb.Gossip(vals, payload)
+	// отправка самому себе
+	msg := hottypes.MessageEvent{
+		Code:    hotcommon.HotStuffMsgCode,
+		Payload: payload,
+	}
+	go sb.hotStuffEventMux.Post(msg)
+	return nil
 }
 
-// SendPeer отправка сообщения конкретному пиру
+// SendPeer отправляем сообщение указанному валидатору.
 func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) error {
-	//TODO implement me
-	panic("implement me")
+	// вычисляем хэш сообщения
+	hash := hotcrypto.RLPHash(payload)
+	// добавляем хэш сообщения в кэш отправленных сообщений
+	sb.sentMessages.Add(hash, true)
+	// формируем множество адресатов для распространителя
+	targets := make(map[common.Address]bool)
+	// извлекаем Ehereum адрес валидатора
+	addr := sb.vals.ValToAddress[*val]
+	targets[addr] = true
+	// если распространитель установлен и список адресатов не пустой
+	if sb.broadcaster != nil && len(targets) > 0 {
+		// находим пиры для отправки
+		ps := sb.broadcaster.FindPeers(targets)
+		p, ok := ps[addr]
+		if !ok {
+			return fmt.Errorf("peer %v not found", addr)
+		}
+		// извлекаем сообщения известные для этого пира
+		addrMsgs, ok := sb.knownMessages.Get(addr)
+		var m *lru.ARCCache
+		// если кэш для этого пира присутствует
+		if ok {
+			m, _ = addrMsgs.(*lru.ARCCache)
+			// если мы уже отправляли этому пира это сообщение
+			// (защита от повторной отправки)
+			if _, k := m.Get(hash); k {
+				// пропускаем отправку для данного пира
+				return fmt.Errorf("message with hash - %v already sent to peer - %v", hash, addr)
+			}
+			// если кэш для этого пира отсутствует
+		} else {
+			m, _ = lru.NewARC(inmemoryMessages)
+		}
+		// добавляем хэш отправленного сообщения для этого пира
+		m.Add(hash, true)
+		sb.knownMessages.Add(addr, m)
+		// непосредственная отправка сообщения
+		go p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+	}
+	return nil
 }
 
-func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorSet, code uint64, payload []byte) error {
-	//TODO implement me
-	panic("implement me")
+// Commit выполняет финализацию блока и вставку его в блок-чейн.
+func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal, parentHash common.Hash, height uint64) error {
+	// извлекаем блок из Proposal
+	block := proposal.(*types.Block)
+	header := block.Header()
+	// устанавливаем высоту вставки
+	header.Number = new(big.Int).SetUint64(height)
+	header.ParentHash = parentHash
+	// выполняем вставку
+	if _, err := sb.blockChain.InsertChain([]*types.Block{block}); err != nil {
+		return err
+	}
+	return nil
 }
 
-func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal, sequence uint64) error {
-	//TODO implement me
-	panic("implement me")
-}
-
-func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) (time.Duration, error) {
-	// деклрарируем тип для проверки
+// Verify проверяет блок на валидность.
+func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
+	// декларируем тип для проверки
 	block, ok := proposal.(*types.Block)
 	if !ok {
-		sb.logger.Error("BFT: invalid block proposal", "proposal", proposal)
-		return 0, hotcommon.ErrInvalidProposal
+		sb.logger.Error("HotStuff: invalid block proposal", "proposal", proposal)
+		return hotcommon.ErrInvalidProposal
 	}
 
-	// проверяем блок по реестру клиента не валидных блоков
-	if sb.HasBadProposal(block.Hash()) {
-		sb.logger.Warn("BFT: bad block proposal", "proposal", proposal)
-		return 0, core.ErrBlacklistedHash
-	}
-
-	// проверяем соответствие Merkle Root Hash
+	// проверяем соответствие Merkle Root BlockHash
 	txnHash := types.DeriveSha(block.Transactions(), new(trie.Trie))
 	if txnHash != block.Header().TxHash {
-		return 0, istanbulcommon.ErrMismatchTxhashes
+		return hotcommon.ErrMismatchTxhashes
 	}
 
+	// проверяем хэш дядушек блока на соответствие установленному формату
 	uncleHash := types.CalcUncleHash(block.Uncles())
-	if uncleHash != nilUncleHash {
-		return 0, hotcommon.ErrInvalidUncleHash
+	if uncleHash != hotcommon.NilUncleHash {
+		return hotcommon.ErrInvalidUncleHash
 	}
 
 	// проверка заголовка блока
-	err := sb.VerifyHeader(sb.Chain, block.Header(), false)
-	// если блок не укладывается во временное окно
-	if err == consensus.ErrFutureBlock {
-		return time.Until(time.Unix(int64(block.Header().Time), 0)), consensus.ErrFutureBlock
+	header := block.Header()
+
+	// проверка существование заголовка
+	if header.Number == nil {
+		return hotcommon.ErrUnknownBlock
+	}
+	// проверка поля nonce на соответствие установленному формату
+	if header.Nonce != (hotcommon.EmptyBlockNonce) {
+		return hotcommon.ErrInvalidNonce
+	}
+	// проверка поля mixdigest на соответствие установленному формату
+	if header.MixDigest != hotcommon.HotStuffDigest {
+		return hotcommon.ErrInvalidMixDigest
+	}
+	// проверка того что поле uncles блока заполнена заглушкой
+	if header.UncleHash != hotcommon.NilUncleHash {
+		return hotcommon.ErrInvalidUncleHash
+	}
+	// проверка того что поле текущей сложности заполнена заглушкой
+	if header.Difficulty == nil || header.Difficulty.Cmp(hotcommon.DefaultDifficulty) != 0 {
+		return hotcommon.ErrInvalidDifficulty
 	}
 
-	return 0, err
+	return nil
 }
 
-func (sb *HotStuffBackend) LastProposal() (hottypes.Proposal, hottypes.Validator) {
-	//TODO implement me
-	panic("implement me")
+// LastProposal возвращает последний блок в блок-чейне.
+func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
+	// возвращаем блок только с заголовком, так как содержимое для консенсуса не нужно
+	return types.NewBlock(sb.headerReader.CurrentHeader(), nil, nil, nil, nil)
 }
 
-func (sb *HotStuffBackend) HasPropsal(hash common.Hash, number uint64) bool {
-	//TODO implement me
-	panic("implement me")
+// BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
+func (sb *HotStuffBackend) BuildProposal() (hottypes.Proposal, error) {
+	// извлекаем последний блок
+	parent := sb.LastProposal().(*types.Block)
+
+	// формируем заголовок нового блока
+	header := &types.Header{
+		Time:      uint64(time.Now().Unix()),
+		GasLimit:  hotcommon.MinGasLimit,
+		Coinbase:  common.Address{},
+		Nonce:     hotcommon.EmptyBlockNonce,
+		MixDigest: hotcommon.HotStuffDigest,
+	}
+
+	// копия состояния последнего блока
+	stateDB, _, err := sb.blockChain.StateAt(parent.Root())
+	if err != nil {
+		return nil, fmt.Errorf("failed to create stateDB: %w", err)
+	}
+
+	gasPool := new(core.GasPool).AddGas(header.GasLimit) // пул газа
+	pending, err := sb.txpool.Pending()                  // пул транзакций
+	if err != nil {
+		return nil, err
+	}
+	var txs []*types.Transaction
+	var receipts []*types.Receipt
+
+	// для каждой транзакции в пуле
+	for _, txList := range pending {
+		for _, tx := range txList {
+			// если лимит газа транзакций выше оставшегося газа в блоке
+			if gasPool.Gas() < tx.Gas() {
+				continue
+			}
+			// выполнение транзакции
+			receipt, _, err := core.ApplyTransaction(
+				sb.chainCfg,
+				sb.blockChain,
+				nil,
+				gasPool,
+				stateDB,
+				nil,
+				header,
+				tx,
+				&header.GasUsed,
+				vm.Config{},
+				false,
+				nil,
+				false,
+			)
+			if err != nil {
+				continue
+			}
+			// добавляем транзакцию и полученный результат
+			txs = append(txs, tx)
+			receipts = append(receipts, receipt)
+		}
+	}
+
+	// вычисляем Merkle Root
+	header.Root = stateDB.IntermediateRoot(sb.blockChain.Config().IsEIP158(header.Number))
+	header.UncleHash = hotcommon.NilUncleHash
+
+	// собираем готовый блок
+	block := types.NewBlock(
+		header,
+		txs,
+		nil,
+		receipts,
+		trie.NewStackTrie(nil),
+	)
+
+	return block, nil
 }
 
-func (sb *HotStuffBackend) HasBadProposal(hash common.Hash) bool {
-	//TODO implement me
-	panic("implement me")
-}
+// ExecuteBlock inmemory применяет блок к заданному состоянию.
+// (используется для проверки двойных трат)
+func (sb *HotStuffBackend) ExecuteBlock(parentState *state.StateDB, block *types.Block) *state.StateDB {
+	// клонируем заданное состояние
+	newState := parentState.Copy()
+	// пул газа
+	gasPool := new(core.GasPool).AddGas(block.GasLimit())
 
-func (sb *HotStuffBackend) CheckDoubleSpend(proposal hottypes.Proposal) error {
-
+	// применяем все транзакции
+	for _, tx := range block.Transactions() {
+		_, _, err := core.ApplyTransaction(
+			sb.chainCfg,
+			sb.blockChain,
+			nil,
+			gasPool,
+			newState,
+			nil,
+			block.Header(),
+			tx,
+			new(uint64),
+			vm.Config{},
+			false,
+			nil,
+			false,
+		)
+		if err != nil {
+			// Любая ошибка = double spend или invalid tx
+			return nil
+		}
+	}
+	// возвращаем новое состояние
+	return newState
 }

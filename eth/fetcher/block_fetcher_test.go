@@ -79,7 +79,7 @@ func makeChain(n int, seed byte, parent *types.Block) ([]common.Hash, map[common
 type fetcherTester struct {
 	fetcher *BlockFetcher
 
-	hashes  []common.Hash                 // Hash chain belonging to the tester
+	hashes  []common.Hash                 // BlockHash chain belonging to the tester
 	headers map[common.Hash]*types.Header // Headers belonging to the tester
 	blocks  map[common.Hash]*types.Block  // Blocks belonging to the tester
 	drops   map[string]bool               // Map of peers dropped by the fetcher

@@ -191,7 +191,7 @@ func handleGetBlockHeaders(msg Decoder) (serveRequestFn, uint64, uint64, error) 
 			// Advance to the next header of the r
 			switch {
 			case hashMode && r.Query.Reverse:
-				// Hash based traversal towards the genesis block
+				// BlockHash based traversal towards the genesis block
 				ancestor := r.Query.Skip + 1
 				if ancestor == 0 {
 					unknown = true
@@ -200,7 +200,7 @@ func handleGetBlockHeaders(msg Decoder) (serveRequestFn, uint64, uint64, error) 
 					unknown = r.Query.Origin.Hash == common.Hash{}
 				}
 			case hashMode && !r.Query.Reverse:
-				// Hash based traversal towards the leaf block
+				// BlockHash based traversal towards the leaf block
 				var (
 					current = origin.Number.Uint64()
 					next    = current + r.Query.Skip + 1

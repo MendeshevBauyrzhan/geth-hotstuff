@@ -2597,7 +2597,7 @@ func (bc *BlockChain) reportBlock(block *types.Block, receipts types.Receipts, e
 Chain config: %v
 
 Number: %v
-Hash: 0x%x
+BlockHash: 0x%x
 %v
 
 Error: %v

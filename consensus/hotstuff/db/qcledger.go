@@ -1,4 +1,4 @@
-package backend
+package db
 
 import (
 	"encoding/binary"
@@ -17,23 +17,34 @@ type QCStorage struct {
 	db ethdb.Database
 	// Freezer хранилище для старых данных
 	freezerDb ethdb.Database
-	// мьютекс для миграции
-	mu sync.RWMutex
 
 	// сколько сейчас QC в горячем хранилище
 	hotCount uint64
+	mu       sync.Mutex
 	// максимум QC в горячем хранилище
-	maxHotQC      uint64
-	SetLockedQCfn func(*types.QCExtra)
-	nVal          uint64
+	maxHotQC uint64
+	nVal     uint64
 }
 
 // Константы префиксов
 const (
-	qcViewPrefix    = "qc:view"
-	lockedQCViewKey = "qc:locked"
-	hotCountKey     = "qc:hot:count"
+	qcViewPrefix         = "qc:view"
+	CommitQCExtraViewKey = "qc:commit"
+	PrepareQCViewKey     = "qc:prepare"
+	PrecommitQCViewKey   = "qc:precommit"
+	hotCountKey          = "qc:hot:count"
 )
+
+func (s *QCStorage) PhaseShift(view uint64) {
+	oldPreCommitView, _ := s.db.Get([]byte(PrecommitQCViewKey))
+	oldPrepareQCView, _ := s.db.Get([]byte(PrepareQCViewKey))
+	batch := s.db.NewBatch()
+	// COMMIT <- PRE-COMMIT <- PREPARE <- view
+	batch.Put([]byte(PrepareQCViewKey), encodeUint64(view))
+	batch.Put([]byte(PrecommitQCViewKey), oldPrepareQCView)
+	batch.Put([]byte(CommitQCExtraViewKey), oldPreCommitView)
+	batch.Write()
+}
 
 // NewQCStorageWithFreezer инициализирует хранилище с freezer
 func NewQCStorageWithFreezer(mainDb, freezerDb ethdb.Database, maxHotQC uint64) *QCStorage {
@@ -48,9 +59,6 @@ func NewQCStorageWithFreezer(mainDb, freezerDb ethdb.Database, maxHotQC uint64) 
 }
 
 func (s *QCStorage) loadState() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	// восстанавливаем счётчик
 	if data, err := s.db.Get([]byte(hotCountKey)); err == nil && len(data) == 8 {
 		s.hotCount = binary.BigEndian.Uint64(data)
@@ -80,11 +88,8 @@ func qcViewKey(viewNumber uint64) []byte {
 
 // =======================================================================
 
-func (s *QCStorage) SaveQC(qcExtra *types.QCExtra) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.hasQCInternal(qcExtra.QC.ViewNumber) {
+func (s *QCStorage) SaveQC(qcExtra *types.RoundSlot) error {
+	if s.hasQCInternal(qcExtra.QC.PreviousViewNumber) {
 		return hotcommon.ErrExistingQC
 	}
 
@@ -93,9 +98,11 @@ func (s *QCStorage) SaveQC(qcExtra *types.QCExtra) error {
 	if err != nil {
 		return err
 	}
-	if err = s.db.Put(qcViewKey(qcExtra.ViewNumber), data); err != nil {
+	if err = s.db.Put(qcViewKey(qcExtra.UsedViewNumber), data); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.hotCount++
 	if s.hotCount >= s.maxHotQC {
 		if err = s.freezeOneQC(); err != nil {
@@ -107,24 +114,18 @@ func (s *QCStorage) SaveQC(qcExtra *types.QCExtra) error {
 	return s.saveState()
 }
 
-func (s *QCStorage) UpdateQCExtra(qcExtra *types.QCExtra) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// предполагается что на viewNumber уже есть QCExtra
-	// предполагается что этот QCExtra не находиться в freezer
+func (s *QCStorage) UpdateQCExtra(qcExtra *types.RoundSlot) error {
+	// предполагается что на viewNumber уже есть RoundSlot
+	// предполагается что этот RoundSlot не находиться в freezer
 	batch := s.db.NewBatch()
-	batch.Delete(qcViewKey(qcExtra.ViewNumber))
+	batch.Delete(qcViewKey(qcExtra.UsedViewNumber))
 	data, _ := rlp.EncodeToBytes(qcExtra)
-	batch.Put(qcViewKey(qcExtra.ViewNumber), data)
+	batch.Put(qcViewKey(qcExtra.UsedViewNumber), data)
 	return batch.Write()
 }
 
-func (s *QCStorage) GetQCExtra(viewNumber uint64) (*types.QCExtra, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	qcExtra := types.NewQCExtra(viewNumber)
+func (s *QCStorage) GetQCExtra(viewNumber uint64) (*types.RoundSlot, error) {
+	qcExtra := types.NewRoundSlot(viewNumber)
 	key := qcViewKey(viewNumber)
 	// извлечение из горячего хранилища
 	if data, err := s.db.Get(key); err == nil {
@@ -139,28 +140,23 @@ func (s *QCStorage) GetQCExtra(viewNumber uint64) (*types.QCExtra, error) {
 		}
 		return qcExtra, nil
 	}
-	return nil, fmt.Errorf("not existing types.QCExtra")
+	return nil, fmt.Errorf("not existing types.RoundSlot")
 }
 
-func (s *QCStorage) SetLockedQC(viewNumber uint64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+func (s *QCStorage) SetSpecialQCExtra(key string, viewNumber uint64) error {
 	if !s.hasQCInternal(viewNumber) {
 		return hotcommon.ErrEmptyDB
 	}
 	// предполагается что lockedQC всегда в горячем хранилище
-	return s.db.Put([]byte(lockedQCViewKey), encodeUint64(viewNumber))
+	return s.db.Put([]byte(key), encodeUint64(viewNumber))
 }
 
-func (s *QCStorage) GetLockedQC() *types.QCExtra {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *QCStorage) GetSpecialQCExtra(keyView string) *types.RoundSlot {
 	// предполагается что при инициализации lockedQC создается
 	// в обязательном порядке и изначально равна пустому QC
-	if key, err := s.db.Get([]byte(lockedQCViewKey)); err == nil {
+	if key, err := s.db.Get([]byte(keyView)); err == nil {
 		if data, err := s.db.Get(key); err == nil {
-			qcExtra := types.NewQCExtra(s.nVal)
+			qcExtra := types.NewRoundSlot(s.nVal)
 			if err = rlp.DecodeBytes(data, &qcExtra); err == nil {
 				return qcExtra
 			}
@@ -172,18 +168,15 @@ func (s *QCStorage) GetLockedQC() *types.QCExtra {
 // qc должен существовать
 // проверка не выполняется исключительно из за того что
 // функция используется только в одном месте
-// для получения следующего QCExtra после lockedQC
+// для получения следующего RoundSlot после lockedQC
 // а существование в БД lockedQC гарантируется программой
-func (s *QCStorage) GetNext(qc *types.QCExtra) *types.QCExtra {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	it := s.db.NewIterator([]byte(qcViewPrefix), encodeUint64(qc.ViewNumber))
+func (s *QCStorage) GetNext(view uint64) *types.RoundSlot {
+	it := s.db.NewIterator([]byte(qcViewPrefix), encodeUint64(view))
 	defer it.Release()
 	if !it.Next() {
 		return nil
 	}
-	qcExtra := types.NewQCExtra(s.nVal)
+	qcExtra := types.NewRoundSlot(s.nVal)
 	rlp.DecodeBytes(it.Value(), qcExtra)
 	return qcExtra
 }
@@ -204,8 +197,6 @@ func (s *QCStorage) freezeOneQC() error {
 }
 
 func (s *QCStorage) HasQC(viewNumber uint64) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	return s.hasQCInternal(viewNumber)
 }
@@ -222,19 +213,8 @@ func (s *QCStorage) hasQCInternal(viewNumber uint64) bool {
 	return false
 }
 
-// start, end должны существовать в БД
-func (s *QCStorage) RemoveAt(start *types.QCExtra, end *types.QCExtra) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	it := s.db.NewIterator([]byte(qcViewPrefix), encodeUint64(start.ViewNumber))
-	defer it.Release()
-	batch := s.db.NewBatch()
-	for !it.Next() {
-		if binary.BigEndian.Uint64(it.Key()) == end.ViewNumber {
-			break
-		}
-		batch.Delete(it.Key())
-	}
-	batch.Write()
+// view должен существовать в БД
+// view element не должен быть в
+func (s *QCStorage) Remove(view uint64) error {
+	return s.db.Delete(qcViewKey(view))
 }

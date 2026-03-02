@@ -1,84 +1,89 @@
 package types
 
 import (
-	"bytes"
-	"io"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// ProposeBlock как Vote но содержит сам блок вместо хэша.
-// Отправляется лидером единожды в начале раунда.
-type ProposeBlock struct {
-	Proposal Proposal
-}
-
-// Vote структура данных голоса за QC
-type Vote struct {
-	BlockHash common.Hash
-}
-
-// QC структура данных сертификата кворума
+// QC структура сертификата кворума.
 type QC struct {
-	ViewNumber        uint64
-	PreviousBlockHash common.Hash
-	ValIndexes        []uint64
-	Sig               crypto.Signature
+	// номер раунда на который ссылается сертификат
+	PreviousViewNumber uint64
+	// номер раунда в котором был собран сертификат
+	CurrentViewNumber uint64
+	// хэш блока на который ссылается сертификат
+	BlockHash common.Hash
+	// множество валидаторов которые подписали сертификат
+	ValIndexes []uint64
+	// сжатое представление агрегата подписей
+	Signature []byte
 }
 
-// прежде чем вызывать следует проверить валидность обоих QC
+// Expands выполняет проверку того что сертификат кворума расширяет заданный слот.
+func (qc *QC) Expands(rs *RoundSlot) bool {
+	return qc.PreviousViewNumber == rs.UsedViewNumber && qc.BlockHash == rs.BlockHash
+}
+
+// IsSame выполняет проверку идентичности двух QC.
+// (до вызова необходимо провести валидность обоих QC)
 func (qc *QC) IsSame(qc2 *QC) bool {
-	return qc.PreviousBlockHash == qc2.PreviousBlockHash && qc.ViewNumber == qc2.ViewNumber
+	// множество валидаторов и подпись могут быть разными
+	return qc.BlockHash == qc2.BlockHash && qc.PreviousViewNumber == qc2.PreviousViewNumber &&
+		qc.CurrentViewNumber == qc2.CurrentViewNumber
 }
 
-// QCExtra описывает значение которое храниться в QCLedger
-type QCExtra struct {
-	QC         *QC
-	Hash       common.Hash
-	Proposal   Proposal
-	Height     uint64
-	ViewNumber uint64
-}
-
-func NewQCExtra(nVal uint64) *QCExtra {
-	return &QCExtra{
-		QC: NewQC(nVal),
-	}
-}
-
+// NewQC возвращает новый сертификат кворума.
 func NewQC(nVal uint64) *QC {
+	f := (nVal - 1) / 3
 	return &QC{
-		ValIndexes: make([]uint64, 0, nVal),
+		ValIndexes: make([]uint64, 0, 2*f+1),
 	}
 }
 
-func (qc *QC) BytesForCrypter() []byte {
-	// подписываются лишь часть сообщения зависящая от его типа
-	// и раунд консенсуса
-	buf := new(bytes.Buffer)
-	err := rlp.Encode(buf, []interface{}{qc.ViewNumber, qc.PreviousBlockHash})
-	if err != nil {
-		return nil
-	}
-	return buf.Bytes()
+// BytesForCrypter возвращает сериализованное представление сообщения.
+func (qc *QC) BytesForCrypter() ([]byte, error) {
+	data := crypto.RLPHash([]interface{}{qc.PreviousViewNumber, qc.BlockHash, qc.CurrentViewNumber})
+	return data[:], nil
 }
 
+// Domain возвращает код сообщения.
 func (qc *QC) Domain() crypto.Domain {
 	return crypto.DomainVote
 }
 
-// Proposal интерфейс блока предоставляемого движку консенсуса.
-type Proposal interface {
-	// Number возвращает высоту (порядковый номер) блока.
-	Number() *big.Int
-	// Hash возвращает хэш блока
-	Hash() common.Hash
-	EncodeRLP(w io.Writer) error
-	DecodeRLP(s *rlp.Stream) error
+// RoundSlot структура данных хранящаяся для одного раунда.
+type RoundSlot struct {
+	// сертификат кворума
+	QC *QC
+	// хэш блока
+	BlockHash common.Hash
+	// блок (после коммита в блок-чейн можно очистить)
+	Proposal Proposal
+	// высота блока в блок-чейне
+	Height uint64
+	// номер раунда
+	UsedViewNumber uint64
+	// подпись
+	Signature []byte
 }
 
+// NewRoundSlot возвращает новый слот раунда.
+func NewRoundSlot(nVal uint64) *RoundSlot {
+	return &RoundSlot{
+		QC: NewQC(nVal),
+	}
+}
+
+// Proposal интерфейс предложения протокола HotStuff.
+type Proposal interface {
+	// Number возвращает высоту предложения.
+	Number() *big.Int
+	// Hash возвращает хэш предложения.
+	Hash() common.Hash
+}
+
+// требуем чтобы блок Ethereum соответствовал Proposal (иначе код не скомпилируется).
 var _ Proposal = &types.Block{}

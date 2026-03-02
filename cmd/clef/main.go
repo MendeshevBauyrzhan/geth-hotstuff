@@ -404,7 +404,7 @@ func initializeSecrets(c *cli.Context) error {
 This is required to be able to store credentials, such as:
 * Passwords for keystores (used by rule engine)
 * Storage for JavaScript auto-signing rules
-* Hash of JavaScript rule-file
+* BlockHash of JavaScript rule-file
 
 You should treat 'masterseed.json' with utmost secrecy and make a backup of it!
 * The password is necessary but not enough, you need to back up the master seed too!

@@ -36,7 +36,7 @@ type PrivacyGroup struct {
 type ExtraMetadata struct {
 	// Hashes of affected Contracts
 	ACHashes common.EncryptedPayloadHashes
-	// Root Hash of a Merkle Trie containing all affected contract account in state objects
+	// Root BlockHash of a Merkle Trie containing all affected contract account in state objects
 	ACMerkleRoot common.Hash
 	// Privacy flag for contract: standardPrivate, partyProtection, psv
 	PrivacyFlag PrivacyFlagType

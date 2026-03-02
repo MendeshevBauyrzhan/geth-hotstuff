@@ -94,4 +94,5 @@ var (
 	ErrExistingQC   = errors.New("existing QC on view number")
 	ErrEmptyDB      = errors.New("empty database")
 	ErrInvalidChain = errors.New("invalid chain")
+	ErrDecodeFailed = errors.New("fail to decode istanbul message")
 )

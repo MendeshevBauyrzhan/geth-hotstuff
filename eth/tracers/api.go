@@ -208,8 +208,8 @@ type StdTraceConfig struct {
 // txTraceContext is the contextual infos about a transaction before it gets run.
 type txTraceContext struct {
 	index int         // Index of the transaction within the block
-	hash  common.Hash // Hash of the transaction
-	block common.Hash // Hash of the block containing the transaction
+	hash  common.Hash // BlockHash of the transaction
+	block common.Hash // BlockHash of the block containing the transaction
 	// Quorum
 	tx *types.Transaction // Transaction is needed
 }

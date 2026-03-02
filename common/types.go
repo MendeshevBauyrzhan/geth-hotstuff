@@ -224,7 +224,7 @@ func (h Hash) Format(s fmt.State, c rune) {
 
 // UnmarshalText parses a hash in hex syntax.
 func (h *Hash) UnmarshalText(input []byte) error {
-	return hexutil.UnmarshalFixedText("Hash", input, h[:])
+	return hexutil.UnmarshalFixedText("BlockHash", input, h[:])
 }
 
 // UnmarshalJSON parses a hash in hex syntax.
@@ -272,7 +272,7 @@ func Base64ToHash(b64 string) (Hash, error) {
 	}
 	bytes, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
-		return Hash{}, fmt.Errorf("unable to convert base64 string %s to Hash. Cause: %v", b64, err)
+		return Hash{}, fmt.Errorf("unable to convert base64 string %s to BlockHash. Cause: %v", b64, err)
 	}
 	return BytesToHash(bytes), nil
 }
@@ -281,10 +281,10 @@ func Base64ToHash(b64 string) (Hash, error) {
 func (h *Hash) Scan(src interface{}) error {
 	srcB, ok := src.([]byte)
 	if !ok {
-		return fmt.Errorf("can't scan %T into Hash", src)
+		return fmt.Errorf("can't scan %T into BlockHash", src)
 	}
 	if len(srcB) != HashLength {
-		return fmt.Errorf("can't scan []byte of len %d into Hash, want %d", len(srcB), HashLength)
+		return fmt.Errorf("can't scan []byte of len %d into BlockHash, want %d", len(srcB), HashLength)
 	}
 	copy(h[:], srcB)
 	return nil
@@ -305,7 +305,7 @@ func (h *Hash) UnmarshalGraphQL(input interface{}) error {
 	case string:
 		err = h.UnmarshalText([]byte(input))
 	default:
-		err = fmt.Errorf("unexpected type %T for Hash", input)
+		err = fmt.Errorf("unexpected type %T for BlockHash", input)
 	}
 	return err
 }

@@ -201,20 +201,6 @@ type Handler interface {
 	SetBroadcaster(Broadcaster)
 }
 
-type HotStuff interface {
-	Engine
-
-	// Start starts the engine
-	//
-	// Start начинает движок
-	Start(chain ChainHeaderReader, currentBlock func() *types.Block, hasBadBlock func(db ethdb.Reader, hash common.Hash) bool) error
-
-	// Stop stops the engine
-	//
-	// Stop заканчивает движок
-	Stop() error
-}
-
 // PoW is a consensus engine based on proof-of-work.
 type PoW interface {
 	Engine
