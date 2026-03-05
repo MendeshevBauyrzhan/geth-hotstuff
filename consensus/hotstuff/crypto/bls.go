@@ -33,6 +33,11 @@ type P2Aggregate struct {
 	Aggregate *blst.P2Aggregate
 }
 
+func (aggr *P2Aggregate) Uncompress(in []byte) error {
+	aggr.Aggregate.ToAffine().Uncompress(in)
+	return nil
+}
+
 func (aggr *P2Aggregate) Bytes() ([]byte, error) {
 	return aggr.Aggregate.ToAffine().Compress(), nil
 }
@@ -43,6 +48,11 @@ func (sk *SecretKey) Bytes() ([]byte, error) {
 
 func (sig *P2Affine) Bytes() ([]byte, error) {
 	return sig.Signature.Compress(), nil
+}
+
+func (sig *P2Affine) Uncompress(in []byte) error {
+	sig.Signature.Uncompress(in)
+	return nil
 }
 
 func (pk *PublicKey) Bytes() ([]byte, error) {

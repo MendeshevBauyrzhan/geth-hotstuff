@@ -28,24 +28,24 @@ const inmemoryMessages = 1024
 // HotStuffBackend реализует Backend.
 type HotStuffBackend struct {
 	// конфигурация консенсуса
-	config *hotcommon.Config
+	Config *hotcommon.Config
 	// логгер
-	logger log.Logger
+	Logger log.Logger
 
 	// секретный ключ валидатора
-	secretKey *hotcrypto.SecretKey
+	SecretKey *hotcrypto.SecretKey
 	// индекс валидатора в списке валидаторов
-	self uint64
+	Self uint64
 	// список валидаторов
-	vals hottypes.ValidatorList
+	Validators *hottypes.ValidatorList
 
 	// шина событий для сообщений консенсуса
-	hotStuffEventMux *event.TypeMux
+	HotStuffEventMux *event.TypeMux
 	// распространитель сообщений
 	broadcaster consensus.Broadcaster
 
 	// блок-чейн валидатора
-	blockChain *core.BlockChain
+	BlockChain *core.BlockChain
 	// пул транзакций валидатора
 	txpool *core.TxPool
 	// конфигурация цепочки валидатора
@@ -58,7 +58,12 @@ type HotStuffBackend struct {
 	// кэш отправленных сообщений
 	sentMessages *lru.ARCCache
 	// цепочка QC
-	qcStorage *db.QCStorage
+	QCStorage *db.QCStorage
+}
+
+// F возвращает максимально допустимое количество византийских отказов в сети.
+func (hp *HotStuffBackend) F() uint64 {
+	return uint64(((len(hp.Validators.IndexToVal)) - 1) / 3)
 }
 
 // Gossip отправляет сообщение всем валидаторам кроме себя.
@@ -71,7 +76,7 @@ func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorList, payload []byte) 
 	targets := make(map[common.Address]bool)
 	for val, addr := range vals.ValToAddress {
 		// исключаем из множества собственный адрес
-		if vals.IndexToVal[sb.self] != val {
+		if vals.IndexToVal[sb.Self] != val {
 			targets[addr] = true
 		}
 	}
@@ -116,7 +121,7 @@ func (sb *HotStuffBackend) Broadcast(vals *hottypes.ValidatorList, payload []byt
 		Code:    hotcommon.HotStuffMsgCode,
 		Payload: payload,
 	}
-	go sb.hotStuffEventMux.Post(msg)
+	go sb.HotStuffEventMux.Post(msg)
 	return nil
 }
 
@@ -129,7 +134,7 @@ func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) err
 	// формируем множество адресатов для распространителя
 	targets := make(map[common.Address]bool)
 	// извлекаем Ehereum адрес валидатора
-	addr := sb.vals.ValToAddress[*val]
+	addr := sb.Validators.ValToAddress[*val]
 	targets[addr] = true
 	// если распространитель установлен и список адресатов не пустой
 	if sb.broadcaster != nil && len(targets) > 0 {
@@ -173,9 +178,11 @@ func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal, parentHash common.
 	header.Number = new(big.Int).SetUint64(height)
 	header.ParentHash = parentHash
 	// выполняем вставку
-	if _, err := sb.blockChain.InsertChain([]*types.Block{block}); err != nil {
+	if _, err := sb.BlockChain.InsertChain([]*types.Block{block}); err != nil {
+		log.Crit("Failed to insert block!", "err", err)
 		return err
 	}
+	log.Info("Inserted block", "hash", block.Hash(), "parentHash", block.ParentHash(), "height", block.NumberU64())
 	return nil
 }
 
@@ -184,7 +191,7 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
 	// декларируем тип для проверки
 	block, ok := proposal.(*types.Block)
 	if !ok {
-		sb.logger.Error("HotStuff: invalid block proposal", "proposal", proposal)
+		sb.Logger.Error("HotStuff: invalid block proposal", "proposal", proposal)
 		return hotcommon.ErrInvalidProposal
 	}
 
@@ -234,21 +241,22 @@ func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
 }
 
 // BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
-func (sb *HotStuffBackend) BuildProposal() (hottypes.Proposal, error) {
+func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Proposal, error) {
 	// извлекаем последний блок
 	parent := sb.LastProposal().(*types.Block)
 
 	// формируем заголовок нового блока
 	header := &types.Header{
-		Time:      uint64(time.Now().Unix()),
-		GasLimit:  hotcommon.MinGasLimit,
-		Coinbase:  common.Address{},
-		Nonce:     hotcommon.EmptyBlockNonce,
-		MixDigest: hotcommon.HotStuffDigest,
+		ParentHash: parentHash,
+		Time:       uint64(time.Now().Unix()),
+		GasLimit:   hotcommon.MinGasLimit,
+		Coinbase:   common.Address{},
+		Nonce:      hotcommon.EmptyBlockNonce,
+		MixDigest:  hotcommon.HotStuffDigest,
 	}
 
 	// копия состояния последнего блока
-	stateDB, _, err := sb.blockChain.StateAt(parent.Root())
+	stateDB, _, err := sb.BlockChain.StateAt(parent.Root())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create stateDB: %w", err)
 	}
@@ -271,7 +279,7 @@ func (sb *HotStuffBackend) BuildProposal() (hottypes.Proposal, error) {
 			// выполнение транзакции
 			receipt, _, err := core.ApplyTransaction(
 				sb.chainCfg,
-				sb.blockChain,
+				sb.BlockChain,
 				nil,
 				gasPool,
 				stateDB,
@@ -294,7 +302,7 @@ func (sb *HotStuffBackend) BuildProposal() (hottypes.Proposal, error) {
 	}
 
 	// вычисляем Merkle Root
-	header.Root = stateDB.IntermediateRoot(sb.blockChain.Config().IsEIP158(header.Number))
+	header.Root = stateDB.IntermediateRoot(sb.BlockChain.Config().IsEIP158(header.Number))
 	header.UncleHash = hotcommon.NilUncleHash
 
 	// собираем готовый блок
@@ -321,7 +329,7 @@ func (sb *HotStuffBackend) ExecuteBlock(parentState *state.StateDB, block *types
 	for _, tx := range block.Transactions() {
 		_, _, err := core.ApplyTransaction(
 			sb.chainCfg,
-			sb.blockChain,
+			sb.BlockChain,
 			nil,
 			gasPool,
 			newState,

@@ -1,220 +1,187 @@
 package pacemaker
 
 import (
-	"context"
 	"time"
 
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/log"
 	"github.com/ethereum/go-ethereum/rlp"
+	blst "github.com/supranational/blst/bindings/go"
 )
 
-// Start начало работы Pacemaker.
-func (c *HotStuffPacemaker) Start() error {
-	// подписка на события
-	c.subscribeEvents()
-
-	// получение commitQCExtra
-	c.commitQCExtra = c.qcStorage.GetSpecialQCExtra(db.CommitQCExtraViewKey)
-	// получение prepareQCExtra
-	c.prepareQCExtra = c.qcStorage.GetSpecialQCExtra(db.PrepareQCViewKey)
-	c.currentView = c.prepareQCExtra.UsedViewNumber
-
-	// предполагается что в блок-чейне есть как минимум есть
-	// генезис блок (иначе клиент не запуститься), поэтому здесь
-	// проверка не выполняется
-	lastProposal := c.backend.LastProposal()
-	if lastProposal.Number().Uint64() != c.commitQCExtra.Height || lastProposal.Hash() != c.commitQCExtra.BlockHash {
-		return hotcommon.ErrInvalidChain
-	}
-
-	// получение State
-	lastBlock := lastProposal.(*types.Block)
-	precommitBlock := c.qcStorage.GetSpecialQCExtra(db.PrecommitQCViewKey).Proposal.(*types.Block)
-	prepareBlock := c.qcStorage.GetSpecialQCExtra(db.PrepareQCViewKey).Proposal.(*types.Block)
-
-	lastState, _, _ := c.backend.BlockChain.StateAt(lastBlock.Root())
-	c.precommitState = c.backend.ExecuteBlock(lastState, precommitBlock)
-	c.prepareState = c.backend.ExecuteBlock(c.precommitState, prepareBlock)
-	// f <= 2
-	if len(c.validators.IndexToVal) <= 7 {
-		c.reuseWindow = 3
-	} else {
-		c.reuseWindow = 5
-	}
-
-	c.wg.Add(2)
-	// создание контекста, добавление задач в группу ожидания
-	c.pacemakerCtx, c.pacemakerCancel = context.WithCancel(context.Background())
-
-	// запуск обработчика событий
-	go func() {
-		defer c.wg.Done()
-		c.handleEvents()
-	}()
-
-	// запуск цикла конечного автомата
-	go func() {
-		defer c.wg.Done()
-		c.loop()
-	}()
-
-	return nil
-}
-
-// Stop конец работы Pacemaker.
-func (c *HotStuffPacemaker) Stop() error {
-	// отписываемся от событий
-	c.pacemakerCancel()
-	c.wg.Wait()
-	c.unsubscribeEvents()
-	return nil
-}
-
-// subscribeEvents подписка на события отправляемые клиентом
-func (c *HotStuffPacemaker) subscribeEvents() {
-	// подписка на события сообщений
-	c.msgevent = c.backend.HotstuffEventMux.Subscribe(
-		// external msgevent
-		hottypes.MessageEvent{},
-	)
-}
-
-// unsubscribeEvents отписывается от событий на которые ранее были подписаны.
-func (c *HotStuffPacemaker) unsubscribeEvents() {
-	c.msgevent.Unsubscribe()
-	c.finalCommittedSub.Unsubscribe()
-}
-
-/////////////////////////////////////////////////////////////////////////
-
-// handleEvents запускается в начале работы Pacemaker и отслеживает события в горутине
-func (c *HotStuffPacemaker) handleEvents() {
-	// прием событий в цикле
+// handleEvents обрабатывает полученное событие сообщения.
+func (hp *HotStuffPacemaker) handleEvents() {
 	for {
 		select {
-		case <-c.pacemakerCtx.Done():
+		case <-hp.pacemakerCtx.Done():
 			return
-		// если пришло сообщение
-		case event, ok := <-c.msgevent.Chan():
+		case event, ok := <-hp.msgevent.Chan():
 			if !ok {
 				return
 			}
-			go c.handleMsg(event.Data.(hottypes.MessageEvent).Payload)
+			// вызов обработчика
+			go hp.handleMsg(event.Data.(hottypes.MessageEvent).Payload)
 		}
 	}
 }
 
-// loop цикл конечного автомата Pacemaker
-func (c *HotStuffPacemaker) loop() {
-	// Теперь мы должны в loop каждый раз смотреть следующий QC
-	// и если он не расширяет ничего то запускать таймаут с ожиданием
-	// голосовать и т.п
-
+// loop основной цикл работы Pacemaker.
+func (hp *HotStuffPacemaker) loop() {
 	for {
 		select {
-		case <-c.pacemakerCtx.Done():
+		case <-hp.pacemakerCtx.Done():
 			return
 		default:
-			// проверяем наличие прогресса
-			qcExtra := c.qcStorage.GetNext(c.prepareQCExtra.UsedViewNumber)
-			if qcExtra != nil {
-				var newState *state.StateDB
-				if qcExtra.QC.Expands(c.precommitQCExtra) {
-					if newState := c.backend.ExecuteBlock(c.precommitState, qcExtra.Proposal.(*types.Block)); newState == nil {
-						c.qcStorage.Remove(qcExtra.UsedViewNumber)
-						continue
-					}
-					// не проходит проверку
-					if err := c.qcStorage.Remove(c.prepareQCExtra.UsedViewNumber); err != nil {
-						// логирование
-					}
-					// меняем prepareQC
-					c.qcStorage.SetSpecialQCExtra(db.PrepareQCViewKey, qcExtra.UsedViewNumber)
-					c.prepareState = newState
-					c.setPrepareQC(qcExtra)
-					c.currentView++
-				} else if qcExtra.QC.Expands(c.prepareQCExtra) {
-					if newState := c.backend.ExecuteBlock(c.prepareState, qcExtra.Proposal.(*types.Block)); newState == nil {
-						c.qcStorage.Remove(qcExtra.UsedViewNumber)
-						continue
-					}
-					// не проходит проверку
-					// ротацию фаз
-					c.qcStorage.PhaseShift(qcExtra.UsedViewNumber)
-					c.precommitState = c.prepareState
-					c.prepareState = newState
-
-					oldCommit := c.commitQCExtra
-					oldPreCommit := c.precommitQCExtra
-					oldPrepareQC := c.prepareQCExtra
-					// COMMIT <- PRE-COMMIT <- PREPARE <- view
-					c.setPrepareQC(qcExtra)
-					c.setPrecommitQC(oldPrepareQC)
-					c.setLockedQC(oldPreCommit)
-
-					c.backend.Commit(oldPreCommit.Proposal.(*types.Block), oldCommit.Height+1)
-					oldPreCommit.Proposal = nil
-					oldPreCommit.Height = c.commitQCExtra.Height + 1
-					c.qcStorage.UpdateQCExtra(oldPreCommit)
-					c.currentView++
+			// получение следующего от PREPARE слота
+			slot := hp.QCStorage.GetNextSlot(hp.prepareSlot.UsedViewNumber)
+			// если слот есть
+			if slot != nil {
+				// если слот расширяет PRE-COMMIT
+				if slot.QC.Expands(hp.precommitSlot) {
+					hp.onPrecommitExpansion(slot)
+				} else if slot.QC.Expands(hp.prepareSlot) {
+					hp.onPrecommitExpansion(slot)
 				}
 			}
-			c.sendVote(c.currentView)
-			c.currentView++
-			c.timeChan = time.After(c.computeTimeout())
+			// голосуем за текущий view
+			hp.sendVote(hp.currentView, hp.precommitSlot)
+			// увеличиваем текущий view
+			hp.currentView++
+			// запускаем таймер и ждем прогресса
+			hp.timeChan = time.After(hp.computeTimeout())
 			select {
-			// если проиcходит таймаут
-			case <-c.timeChan:
-				c.timeoutCount++
+			case <-hp.timeChan:
+				// увеличиваем количество таймаутов
+				hp.timeoutCount++
 				break
-			case <-c.roundCh:
-				if c.timeoutCount != 0 {
-					c.timeoutCount = 0
-				}
+			case <-hp.roundCh:
+				// сбрасываем счётчик таймаутов
+				hp.timeoutCount = 0
 				break
 			}
 		}
 	}
 }
 
-// handleMsg обрабатывает полученное сообщение
-func (c *HotStuffPacemaker) handleMsg(payload []byte) {
+// TryProgressState применяет блок к состоянию. Если не получилось применить блок то, слот удаляется из БД.
+func (hp *HotStuffPacemaker) TryProgressState(state *state.StateDB, rs *hottypes.RoundSlot) (*state.StateDB, error) {
+	// применяем блок
+	newState := hp.ExecuteBlock(state, rs.Proposal.(*types.Block))
+	// если не получилось применить (двойные траты, не валидные транзакции)
+	if newState == nil {
+		err := hp.QCStorage.Remove(rs.UsedViewNumber)
+		hp.Logger.Info("Double spend or invalid Tx", "block", rs.Proposal.Hash())
+		return nil, err
+	}
+	// возвращает новое состояние
+	return newState, nil
+}
+
+// onPrecommitExpansion вызывается при получении слота который расширяет PRE-COMMIT
+func (hp *HotStuffPacemaker) onPrecommitExpansion(rs *hottypes.RoundSlot) error {
+	// проверка блока
+	newState, err := hp.TryProgressState(hp.prepareState, rs)
+	if err != nil {
+		return err
+	}
+	// slot становиться новым PREPARE
+	if err = hp.QCStorage.SetPhase(db.PrepareQCViewKey, rs.UsedViewNumber); err != nil {
+		panic("Set phase error! DB has been corrupted!")
+		return err
+	}
+	hp.prepareState = newState
+	hp.setPrepareSlot(rs)
+	hp.currentView = rs.UsedViewNumber
+
+	log.Info("New PREPARE", "block", rs.Proposal.Hash())
+
+	return nil
+}
+
+// onCommitExpansion вызывается при получении слота который расширяет PREPARE
+func (hp *HotStuffPacemaker) onCommitExpansion(rs *hottypes.RoundSlot) error {
+	// проверка блока
+	newState, err := hp.TryProgressState(hp.prepareState, rs)
+	if err != nil {
+		return err
+	}
+
+	// коммит блока
+	err = hp.Commit(hp.prepareSlot.Proposal.(*types.Block),
+		hp.prepareSlot.QC.BlockHash,
+		hp.commitSlot.Height+1)
+	if err != nil {
+		panic("Insertion Error! DB has been corrupted!")
+	}
+	// обновляем слот после вставки
+	hp.precommitSlot.Proposal = nil
+	hp.precommitSlot.Height = hp.commitSlot.Height + 1
+	if err = hp.QCStorage.UpdateSlot(hp.precommitSlot); err != nil {
+		panic("Update Error! DB has been corrupted!")
+	}
+
+	// ротация фаз
+	if err = hp.QCStorage.PhaseShift(rs.UsedViewNumber); err != nil {
+		panic("Phase Shift Error! DB has been corrupted!")
+	}
+	hp.precommitState = hp.prepareState
+	hp.prepareState = newState
+
+	oldPrepare := hp.prepareSlot
+	oldPreCommit := hp.precommitSlot
+	hp.setPrepareSlot(rs)
+	hp.setPrecommitSlot(oldPrepare)
+	hp.setCommitSlot(oldPreCommit)
+
+	hp.currentView = rs.UsedViewNumber
+
+	log.Info("Phase shifting", "block", rs.Proposal.Hash())
+
+	return nil
+}
+
+// handleMsg обрабатывает полученное сообщение.
+func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	// декодирование сообщения
 	msg := new(hottypes.Message)
 	if err := rlp.DecodeBytes(payload, msg); err != nil {
+		hp.Logger.Warn("Failed to decode message", "err", err)
 		return
 	}
-	// дешевые домен специфичные проверки вынесены наверх
-	// вычисляем лидера раунда
-	// проверка того что узел отправивший сообщение находиться в списке валидаторов
-	if c.validators.GetByIndex(msg.ValIndex) == nil {
+	// проверка наличия валидатора в списке валидаторов
+	if hp.Validators.GetByIndex(msg.ValIndex) == nil {
+		hp.Logger.Warn("Unknown validator", "index", msg.ValIndex)
 		return
 	}
 
-	// проверяем саму подпись
-	verify, err := c.bls.Verify(msg, msg.Signature, c.validators.GetByIndex(msg.UsedViewNumber))
+	// проверка подписи
+	sig := &crypto.P2Affine{new(blst.P2Affine)}
+	sig.Uncompress(msg.Signature)
+	verify, err := hp.bls.Verify(msg, sig, hp.Validators.GetByIndex(msg.UsedViewNumber))
 	if err != nil || !verify {
+		log.Warn("Invalid signature", "err", err, "msg", msg)
 		return
 	}
-	// проверяем агрегат
-	// проверка агрегата для QC на генезис блоке не выполняется
-	verify, err = c.VerifyQC(msg.QC)
-	if err != nil {
-		return
-	}
-	if msg.QC.CurrentViewNumber != 0 && !verify {
-		return
+	// проверка агрегата
+	// (не выполняется для генезис блока)
+	if msg.QC.CurrentViewNumber != 0 {
+		verify, err = hp.VerifyQC(msg.QC)
+		if err != nil && !verify {
+			log.Warn("QC verification error", "err", err, "msg", msg)
+			return
+		}
 	}
 
 	// выполняем действия в соответствии с типом сообщения
 	switch msg.Dom {
+	// для сообщения ProposeBlock
 	case crypto.DomainPropose:
-		if c.validators.CalcProposer(msg.UsedViewNumber) != msg.ValIndex {
+		// если отправитель не является лидером раунда
+		if hp.Validators.CalcProposer(msg.UsedViewNumber) != msg.ValIndex {
 			return
 		}
 		// извлекаем блок из сообщения
@@ -222,9 +189,10 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 		if !ok {
 			return
 		}
+		// хэш блока
 		hash := proposal.Hash()
 		// верификация блока
-		if err = c.backend.Verify(proposal); err != nil {
+		if err = hp.Verify(proposal); err != nil {
 			return
 		}
 		// проверка того что b.justify.node == b.parent (One-Chain rule)
@@ -232,29 +200,31 @@ func (c *HotStuffPacemaker) handleMsg(payload []byte) {
 			return
 		}
 
-		qcExtra := &hottypes.RoundSlot{
+		slot := &hottypes.RoundSlot{
 			QC:             msg.QC,
 			BlockHash:      hash,
 			Proposal:       proposal,
 			UsedViewNumber: msg.UsedViewNumber,
 			Signature:      msg.Signature,
 		}
-		if qcExtra.Cmp(c.getPrepareQC()) == 1 {
+		// если полученный слот находиться ниже PREPARE
+		if slot.UsedViewNumber <= hp.getPrepareSlot().UsedViewNumber {
 			return
 		}
-		if err = c.qcStorage.SaveQC(qcExtra); err != nil {
+		// сохраняем слот
+		if err = hp.QCStorage.SaveSlot(slot); err != nil {
 			return
 		}
-		if qcExtra.QC.Expands(c.getPrecommitQC()) || qcExtra.QC.Expands(c.getPrepareQC()) {
-			// Если таймер активен и нет отправки
+		// если слот создает прогресс (расширяет  PREPARE или PRE-COMMIT)
+		if slot.QC.Expands(hp.getPrecommitSlot()) || slot.QC.Expands(hp.getPrepareSlot()) {
+			// отправляем прерывание
 			select {
-			case <-c.timeChan:
-			case <-c.roundCh:
+			case hp.roundCh <- struct{}{}:
 			default:
-				c.roundCh <- struct{}{}
 			}
 		}
 	case crypto.DomainVote:
-		c.ProcessVote(msg)
+		// если сообщения типа Vote, обрабатываем голос
+		hp.ProcessVote(msg)
 	}
 }

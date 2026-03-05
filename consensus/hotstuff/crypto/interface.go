@@ -12,6 +12,8 @@ type Crypter interface {
 type Signature interface {
 	// Bytes возвращает сериализованное представление подписи.
 	Bytes() ([]byte, error)
+	// Uncompress восстанавливает подпись из сжатого представления.
+	Uncompress([]byte) error
 }
 
 // Key интерфейс ключа (секретного или публичного).

@@ -36,10 +36,9 @@ func (qc *QC) IsSame(qc2 *QC) bool {
 }
 
 // NewQC возвращает новый сертификат кворума.
-func NewQC(nVal uint64) *QC {
-	f := (nVal - 1) / 3
+func NewQC(twoFplusOne uint64) *QC {
 	return &QC{
-		ValIndexes: make([]uint64, 0, 2*f+1),
+		ValIndexes: make([]uint64, 0, twoFplusOne),
 	}
 }
 
@@ -71,9 +70,9 @@ type RoundSlot struct {
 }
 
 // NewRoundSlot возвращает новый слот раунда.
-func NewRoundSlot(nVal uint64) *RoundSlot {
+func NewRoundSlot(twoFplusOne uint64) *RoundSlot {
 	return &RoundSlot{
-		QC: NewQC(nVal),
+		QC: NewQC(twoFplusOne),
 	}
 }
 

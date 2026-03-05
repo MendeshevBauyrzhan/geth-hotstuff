@@ -5,96 +5,21 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="9a1b4bec-bce1-4de7-8232-f9410dcd6c36" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/interface.go" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/fsm.go" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/votemanager.go" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/worker.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/handler.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/bind/bind.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/bind/bind.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/bind/bind_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/bind/bind_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/reflect.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/reflect.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/type_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/type_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/account_cache.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/account_cache.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/file_cache.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/file_cache.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/key.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/key.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/keystore.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/keystore.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/passphrase.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/passphrase.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/plain.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/plain.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/presale.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/presale.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/wallet.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/wallet.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/watch.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/watch.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/blskeystore/watch_fallback.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/watch_fallback.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/cmd/clef/main.go" beforeDir="false" afterPath="$PROJECT_DIR$/cmd/clef/main.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/common/types.go" beforeDir="false" afterPath="$PROJECT_DIR$/common/types.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/common/types_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/common/types_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/consensus.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/consensus.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/ethash/algorithm.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/ethash/algorithm.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/engine.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/engine.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/handler.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/hotstuff.go" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/interface.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/qcledger.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/config.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/config.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/constants.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/constants.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/errors.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/common/errors.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/domain.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/domain.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/core.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/pacemaker.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/handler.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/interface.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/fsm.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/fsm.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/handler.go" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/pacemaker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/pacemaker.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/qcbuilder.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/qcbuilder.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/events.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/message.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/message.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/votemanager.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/votemanager.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/worker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/worker.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/types.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/types.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/types/validator.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/types/validator.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/istanbul/backend/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/istanbul/backend/handler.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/istanbul/qbft/types/roundchange.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/istanbul/qbft/types/roundchange.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/protocol.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/protocol.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/blockchain.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/blockchain.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/headerchain.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/headerchain.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/state/snapshot/generate_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/state/snapshot/generate_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/state/snapshot/iterator_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/state/snapshot/iterator_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/state/statedb_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/state/statedb_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/tx_list.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/tx_list.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/types/block_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/types/block_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/types/hashing.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/types/hashing.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/vm/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/vm/interface.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/vm/runtime/runtime_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/vm/runtime/runtime_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/crypto/blake2b/blake2b.go" beforeDir="false" afterPath="$PROJECT_DIR$/crypto/blake2b/blake2b.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/crypto/crypto.go" beforeDir="false" afterPath="$PROJECT_DIR$/crypto/crypto.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/downloader/downloader.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/downloader/downloader.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/downloader/downloader_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/downloader/downloader_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/downloader/queue.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/downloader/queue.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/fetcher/block_fetcher.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/fetcher/block_fetcher.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/fetcher/block_fetcher_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/fetcher/block_fetcher_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/filters/api.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/filters/api.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/handler.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/handler.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/handler_eth_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/handler_eth_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/handler_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/handler_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/protocols/eth/handlers.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/protocols/eth/handlers.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/protocols/eth/protocol.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/protocols/eth/protocol.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/protocols/snap/protocol.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/protocols/snap/protocol.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/protocols/snap/sync.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/protocols/snap/sync.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/protocols/snap/sync_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/protocols/snap/sync_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/eth/tracers/api.go" beforeDir="false" afterPath="$PROJECT_DIR$/eth/tracers/api.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/graphql/schema.go" beforeDir="false" afterPath="$PROJECT_DIR$/graphql/schema.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/les/handler_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/les/handler_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/les/odr_requests.go" beforeDir="false" afterPath="$PROJECT_DIR$/les/odr_requests.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/les/server_requests.go" beforeDir="false" afterPath="$PROJECT_DIR$/les/server_requests.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/light/odr.go" beforeDir="false" afterPath="$PROJECT_DIR$/light/odr.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/light/txpool.go" beforeDir="false" afterPath="$PROJECT_DIR$/light/txpool.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/mobile/interface_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/mobile/interface_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/p2p/discover/v4wire/v4wire.go" beforeDir="false" afterPath="$PROJECT_DIR$/p2p/discover/v4wire/v4wire.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/p2p/rlpx/rlpx.go" beforeDir="false" afterPath="$PROJECT_DIR$/p2p/rlpx/rlpx.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/p2p/simulations/http_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/p2p/simulations/http_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/p2p/simulations/network.go" beforeDir="false" afterPath="$PROJECT_DIR$/p2p/simulations/network.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/private/engine/common.go" beforeDir="false" afterPath="$PROJECT_DIR$/private/engine/common.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/raft/snapshot.go" beforeDir="false" afterPath="$PROJECT_DIR$/raft/snapshot.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/signer/fourbyte/4byte.go" beforeDir="false" afterPath="$PROJECT_DIR$/signer/fourbyte/4byte.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/trie/hasher.go" beforeDir="false" afterPath="$PROJECT_DIR$/trie/hasher.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/trie/iterator.go" beforeDir="false" afterPath="$PROJECT_DIR$/trie/iterator.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/trie/sync.go" beforeDir="false" afterPath="$PROJECT_DIR$/trie/sync.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/trie/trie_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/trie/trie_test.go" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -140,7 +65,7 @@
     &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
     &quot;git-widget-placeholder&quot;: &quot;main&quot;,
     &quot;go.sdk.automatically.set&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;/home/mendeshev/dev/blockchain/quorum/accounts/blskeystore&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/mendeshev&quot;,
     &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
     &quot;settings.editor.selected.configurable&quot;: &quot;preferences.keymap&quot;
   }

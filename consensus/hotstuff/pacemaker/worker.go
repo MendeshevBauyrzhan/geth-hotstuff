@@ -1,54 +1,81 @@
 package pacemaker
 
 import (
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/consensus"
+	"context"
+
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/istanbul"
+	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
+	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/ethdb"
 )
 
-// Start реализует HotStuffProtocol.
-func (sb *HotStuffPacemaker) Start(chain consensus.ChainHeaderReader, currentBlock func() *types.Block, hasBadBlock func(db ethdb.Reader, hash common.Hash) bool) error {
-	sb.backend.pacemakerMu.Lock()
-	defer sb.pacemakerMu.Unlock()
-	// если pacemaker уже запущен
-	if sb.pacemakerStarted {
-		return hotcommon.ErrStartedEngine
+// Start начало работы Pacemaker.
+func (hp *HotStuffPacemaker) Start() error {
+	// подписка
+	hp.msgevent = hp.HotStuffEventMux.Subscribe(hottypes.MessageEvent{})
+
+	// слоты фаз
+	hp.commitSlot = hp.QCStorage.GetPhaseSlot(db.CommitQCExtraViewKey)
+	hp.prepareSlot = hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey)
+	hp.precommitSlot = hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey)
+	hp.currentView = hp.prepareSlot.UsedViewNumber
+
+	// проверка того что блок указанный в commitSlot был вставлен в блок-чейн
+	// (восстановление после аварийного завершения)
+	lastProposal := hp.LastProposal()
+	// если блок не соответствует по высоте или хэшу
+	if lastProposal.Number().Uint64() != hp.commitSlot.Height || lastProposal.Hash() != hp.commitSlot.BlockHash {
+		hp.Logger.Crit("Invalid Chain!")
+		return hotcommon.ErrInvalidChain
 	}
 
-	if sb.commitCh != nil {
-		close(sb.commitCh)
+	// получение копии StateDB для быстрой проверки двойных трат и валидности транзакций
+	lastBlock := lastProposal.(*types.Block)
+	precommitBlock := hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey).Proposal.(*types.Block)
+	prepareBlock := hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey).Proposal.(*types.Block)
+	// последнее состояние
+	lastState, _, _ := hp.BlockChain.StateAt(lastBlock.Root())
+	// состояние на PRE-COMMIT
+	hp.precommitState = hp.ExecuteBlock(lastState, precommitBlock)
+	// состояние на PREPARE
+	hp.prepareState = hp.ExecuteBlock(hp.precommitState, prepareBlock)
+
+	// адаптивный reuseWindow
+	if len(hp.Validators.IndexToVal) <= 7 {
+		hp.reuseWindow = 3
+	} else {
+		hp.reuseWindow = 5
 	}
-	sb.commitCh = make(chan *types.Block, 1)
 
-	sb.Chain = chain
-	sb.currentBlock = currentBlock
+	hp.wg.Add(2)
+	// создание контекста, добавление задач в группу ожидания
+	hp.pacemakerCtx, hp.pacemakerCancel = context.WithCancel(context.Background())
 
-	// запуск Pacemaker
-	sb.pacemaker = sb.pacemaker.New(sb)
-	if err := sb.pacemaker.Start(); err != nil {
-		return err
-	}
+	// запуск обработчика событий
+	go func() {
+		defer hp.wg.Done()
+		hp.handleEvents()
+	}()
 
-	sb.pacemakerStarted = true
+	// запуск цикла конечного автомата
+	go func() {
+		defer hp.wg.Done()
+		hp.loop()
+	}()
+
+	hp.Logger.Info("Started HotStuffPacemaker successfully!")
 
 	return nil
 }
 
-// Stop останавливает работу протокола
-func (sb *HotStuffBackend) Stop() error {
-	sb.pacemakerMu.Lock()
-	defer sb.pacemakerMu.Unlock()
+// Stop конец работы Pacemaker.
+func (hp *HotStuffPacemaker) Stop() error {
+	// отписываемся от событий
+	hp.pacemakerCancel()
+	hp.wg.Wait()
+	hp.msgevent.Unsubscribe()
 
-	if !sb.pacemakerStarted {
-		return istanbul.ErrStoppedEngine
-	}
-	if err := sb.pacemaker.Stop(); err != nil {
-		return err
-	}
-	sb.pacemakerStarted = false
+	hp.Logger.Info("HotStuffPacemaker stopped!")
 
 	return nil
 }

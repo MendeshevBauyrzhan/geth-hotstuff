@@ -1,13 +1,11 @@
-package pacemaker
+package backend
 
 import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/backend"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
-	"github.com/ethereum/go-ethereum/consensus/istanbul"
 	"github.com/ethereum/go-ethereum/p2p"
 	lru "github.com/hashicorp/golang-lru"
 )
@@ -15,11 +13,12 @@ import (
 // hotStuffMsgCode код сообщения протокола HotStuff.
 
 // decode декодирует полученное P2P сообщение.
-func (sb *backend.HotStuffBackend) decode(msg p2p.Msg) ([]byte, common.Hash, error) {
+func (sb *HotStuffBackend) decode(msg p2p.Msg) ([]byte, common.Hash, error) {
 	// срез для декодированных данных
 	var data []byte
 	// декодирование P2P сообщения
 	if err := msg.Decode(&data); err != nil {
+		sb.Logger.Warn("failed to decode message", "err", err)
 		return nil, common.Hash{}, hotcommon.ErrDecodeFailed
 	}
 	// возвращаем также хэш сообщения
@@ -27,20 +26,16 @@ func (sb *backend.HotStuffBackend) decode(msg p2p.Msg) ([]byte, common.Hash, err
 }
 
 // HandleMsg реализует consensus.Handler.
-func (sb *backend.HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (bool, error) {
+func (sb *HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (bool, error) {
 	// если код сообщения соответствует протоколу HotStuff.
-	if msg.Code == hotStuffMsgCode {
-		// если Pacemaker не запущен
-		if !sb.pacemakerStarted {
-			return true, istanbul.ErrStoppedEngine
-		}
+	if msg.Code == hotcommon.HotStuffMsgCode {
 		// декодируем сообщение
 		data, hash, err := sb.decode(msg)
 		if err != nil {
-			return true, errDecodeFailed
+			return true, hotcommon.ErrDecodeFailed
 		}
 		// получение кэша последних сообщений от указанного получателя
-		ms, ok := sb.recentMessages.Get(addr)
+		ms, ok := sb.knownMessages.Get(addr)
 		var m *lru.ARCCache
 		// если для этого адреса уже есть сохраненнные сообщения
 		if ok {
@@ -48,9 +43,9 @@ func (sb *backend.HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (
 			m, _ = ms.(*lru.ARCCache)
 		} else {
 			// выделяем кэш для данного адреса
-			m, _ = lru.NewARC(backend.inmemoryMessages)
+			m, _ = lru.NewARC(inmemoryMessages)
 			// добавляем созданный кэш сообщений для адреса
-			sb.recentMessages.Add(addr, m)
+			sb.knownMessages.Add(addr, m)
 		}
 		// добавляем сообщение
 		m.Add(hash, true)
@@ -63,7 +58,7 @@ func (sb *backend.HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (
 		sb.knownMessages.Add(hash, true)
 
 		// клиент отправляет событие сообщения
-		go sb.HotstuffEventMux.Post(hottypes.MessageEvent{
+		go sb.HotStuffEventMux.Post(hottypes.MessageEvent{
 			Code:    uint8(msg.Code),
 			Payload: data,
 		})
@@ -73,18 +68,12 @@ func (sb *backend.HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (
 	return false, nil
 }
 
-// SetBroadcaster устанавливает распространитель
-func (sb *backend.HotStuffBackend) SetBroadcaster(broadcaster consensus.Broadcaster) {
+// SetBroadcaster устанавливает распространитель.
+func (sb *HotStuffBackend) SetBroadcaster(broadcaster consensus.Broadcaster) {
 	sb.broadcaster = broadcaster
 }
 
-// NewChainHead отправляет Pacemaker событие утверждения блока (вызывается клиентом).
-func (sb *backend.HotStuffBackend) NewChainHead() error {
-	sb.pacemakerMu.RLock()
-	defer sb.pacemakerMu.RUnlock()
-	if !sb.pacemakerStarted {
-		return hotcommon.ErrStoppedEngine
-	}
-	go sb.HotstuffEventMux.Post(hottypes.FinalCommittedEvent{})
+// NewChainHead обрабатывает событие получения нового блока.
+func (sb *HotStuffBackend) NewChainHead() error {
 	return nil
 }

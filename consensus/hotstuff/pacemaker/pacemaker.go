@@ -1,57 +1,49 @@
 package pacemaker
 
 import (
-	"bytes"
 	"context"
-	"math"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/backend"
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/event"
-	"github.com/ethereum/go-ethereum/log"
+	"github.com/ethereum/go-ethereum/rlp"
+	blst "github.com/supranational/blst/bindings/go"
 )
 
-// HotStuffPacemaker описывает ядро консенсуса
+// HotStuffPacemaker реализует Pacemaker.
 type HotStuffPacemaker struct {
-	// конфигурация ядра
-	config *hotcommon.Config
-	// логгер ядра
-	logger log.Logger
 	// бэкенд
-	backend *backend.HotStuffBackend
-
-	// дескриптор подписки на событие получения сообщения
+	*backend.HotStuffBackend
+	// дескриптор подписки на событие консенсусных сообщений
 	msgevent *event.TypeMuxSubscription
-	// дескриптор подписки на событие финализации блока
-	finalCommittedSub *event.TypeMuxSubscription
 
-	// множество валидаторов ядра
-	validators  *hottypes.ValidatorList
+	// окно переиспользования
 	reuseWindow uint64
+	// номер раунда
+	currentView uint64
 
-	// переменные конечного автомата
-	currentView      uint64
-	commitQCExtra    *hottypes.RoundSlot
-	lockedqcMu       sync.RWMutex
-	prepareQCExtra   *hottypes.RoundSlot
-	precommitQCExtra *hottypes.RoundSlot
-	precommitMu      sync.RWMutex
-	genericQCMu      sync.RWMutex
-	qcStorage        *db.QCStorage
+	// PREPARE, PRE-COMMIT, COMMIT слоты
+	commitSlot    *hottypes.RoundSlot
+	prepareSlot   *hottypes.RoundSlot
+	precommitSlot *hottypes.RoundSlot
+	commitMu      sync.RWMutex
+	precommitMu   sync.RWMutex
+	prepareMU     sync.RWMutex
 
+	// копии состояния для быстрой проверки двойных трат
+	// и валидности транзакций
 	precommitState *state.StateDB
 	prepareState   *state.StateDB
 
-	roundCh  chan struct{}
-	liederCh chan struct{}
-	bls      crypto.BLS
+	// каналы передачи таймаута валидатора и лидера
+	roundCh chan struct{}
+	// методы схемы подписания и агрегации BLS
+	bls crypto.BLS
 
 	// контекст Pacemaker
 	pacemakerCtx context.Context
@@ -60,140 +52,145 @@ type HotStuffPacemaker struct {
 	// группа ожидания
 	wg sync.WaitGroup
 
-	// переменные таймера
 	// количество таймаутов произошедших подряд
 	timeoutCount uint64
-	minTimeout   time.Duration
-	maxTimeout   time.Duration
+	// минимальный таймаут
+	minTimeout time.Duration
+	// максимальный таймаут
+	maxTimeout time.Duration
+	// прибавка на валидатора
 	deltaTimeout time.Duration
-	timeChan     <-chan time.Time
+	// таймер
+	timeChan <-chan time.Time
 
-	vm                 map[uint64]*VoteLot
-	lotMu              map[uint64]*sync.Mutex
-	vmMu               sync.RWMutex
+	// отображение номеров раундов на голоса за этот раунд
+	vm   map[uint64]*VoteSlot
+	vmMu sync.RWMutex
+	// таймауты лидера
 	timeoutLiederCount atomic.Uint64
 }
 
-// getLockedQC возвращает commitQCExtra конкурентно
-func (c *HotStuffPacemaker) getLockedQC() *hottypes.RoundSlot {
-	c.lockedqcMu.RLock()
-	defer c.lockedqcMu.RUnlock()
-	return c.commitQCExtra
+func (hp *HotStuffPacemaker) getCommitSlot() *hottypes.RoundSlot {
+	hp.commitMu.RLock()
+	defer hp.commitMu.RUnlock()
+	return hp.commitSlot
 }
 
-func (c *HotStuffPacemaker) setLockedQC(src *hottypes.RoundSlot) {
-	c.lockedqcMu.Lock()
-	defer c.lockedqcMu.Unlock()
-	c.commitQCExtra = src
+func (hp *HotStuffPacemaker) setCommitSlot(rs *hottypes.RoundSlot) {
+	hp.commitMu.Lock()
+	defer hp.commitMu.Unlock()
+	hp.commitSlot = rs
 }
 
-func (c *HotStuffPacemaker) getPrepareQC() *hottypes.RoundSlot {
-	c.genericQCMu.RLock()
-	defer c.genericQCMu.RUnlock()
-	return c.prepareQCExtra
+func (hp *HotStuffPacemaker) getPrepareSlot() *hottypes.RoundSlot {
+	hp.prepareMU.RLock()
+	defer hp.prepareMU.RUnlock()
+	return hp.prepareSlot
 }
 
-func (c *HotStuffPacemaker) setPrepareQC(qc *hottypes.RoundSlot) {
-	c.genericQCMu.Lock()
-	defer c.genericQCMu.Unlock()
-	c.prepareQCExtra = qc
+func (hp *HotStuffPacemaker) setPrepareSlot(rs *hottypes.RoundSlot) {
+	hp.prepareMU.Lock()
+	defer hp.prepareMU.Unlock()
+	hp.prepareSlot = rs
 }
 
-func (c *HotStuffPacemaker) setPrecommitQC(qc *hottypes.RoundSlot) {
-	c.precommitMu.Lock()
-	defer c.precommitMu.Unlock()
-	c.precommitQCExtra = qc
+func (hp *HotStuffPacemaker) getPrecommitSlot() *hottypes.RoundSlot {
+	hp.precommitMu.RLock()
+	defer hp.precommitMu.RUnlock()
+	return hp.precommitSlot
 }
 
-func (c *HotStuffPacemaker) getPrecommitQC() *hottypes.RoundSlot {
-	c.precommitMu.RLock()
-	defer c.precommitMu.RUnlock()
-	return c.precommitQCExtra
+func (hp *HotStuffPacemaker) setPrecommitSlot(rs *hottypes.RoundSlot) {
+	hp.precommitMu.Lock()
+	defer hp.precommitMu.Unlock()
+	hp.precommitSlot = rs
 }
 
-// NewHotStuffPacemaker создает новый объект ядра
+// NewHotStuffPacemaker создает новый HotStuffPacemaker.
 func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
-	res := &HotStuffPacemaker{
-		config:       bc.Config,
-		backend:      bc,
-		validators:   &bc.Vals,
-		minTimeout:   time.Duration(bc.Config.MinTimeout) * time.Millisecond,
-		deltaTimeout: time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
-		maxTimeout:   time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
-		roundCh:      make(chan struct{}),
-		qcStorage:    bc.QCStorage,
-		vm:           make(map[uint64]*VoteLot),
-		lotMu:        make(map[uint64]*sync.Mutex),
+	return &HotStuffPacemaker{
+		HotStuffBackend: bc,
+		minTimeout:      time.Duration(bc.Config.MinTimeout) * time.Millisecond,
+		deltaTimeout:    time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
+		maxTimeout:      time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
+		roundCh:         make(chan struct{}),
+		vm:              make(map[uint64]*VoteSlot),
 	}
-	return res
 }
 
-func (c *HotStuffPacemaker) computeTimeout() time.Duration {
-	base := c.minTimeout + time.Duration(len(c.validators.IndexToVal))*c.deltaTimeout
-	base = base * (1 << c.timeoutCount)
-	// экспоненциальный бэкоф
-	// защита от переполнения shift
-	if c.timeoutCount > 30 {
-		c.timeoutCount = 30
+// computeTimeout вычисляет таймаут для текущего раунда.
+func (hp *HotStuffPacemaker) computeTimeout() time.Duration {
+	// базовый таймаут = минимальный + прибавка на валидатора * количество валидаторов
+	base := hp.minTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.deltaTimeout
+	// экспоненциальное увеличение в зависимости от количества таймаутов произошедших подряд
+	base = base * (1 << hp.timeoutCount)
+	// количество таймаутов не может быть больше 30
+	// так как иначе произойдет переполнение uint64
+	if hp.timeoutCount > 30 {
+		hp.timeoutCount = 30
 	}
-	if base > c.maxTimeout {
-		base = c.maxTimeout
+	// проверка на превышение максимального таймаута
+	if base > hp.maxTimeout {
+		base = hp.maxTimeout
 	}
 	return base
 }
 
-// sendVote реализует одноименную функцию отправку голоса из спецификации
-func (c *HotStuffPacemaker) sendVote(viewNumber uint64) error {
+// sendVote отправляет голос за блок лидеру.
+func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot) error {
+	// инициализируем сообщение
 	msg := &hottypes.Message{
-		Dom:            crypto.DomainVote,
-		Content:        hottypes.Vote{BlockHash: c.getPrepareQC().BlockHash, PreviousViewNumber: c.getPrepareQC().UsedViewNumber},
+		// тип сообщения - голос
+		Dom: crypto.DomainVote,
+		// голосуем за слот на PREPARE
+		Content:        hottypes.Vote{BlockHash: rs.BlockHash, PreviousViewNumber: rs.UsedViewNumber},
 		UsedViewNumber: viewNumber,
-		QC:             c.getPrepareQC().QC,
-		ValIndex:       c.backend.Self,
+		QC:             rs.QC,
+		ValIndex:       hp.Self,
 	}
-	var err error
-	msg.Signature, err = c.bls.Sign(msg, c.backend.SecretKey)
+	// подписываем сообщение
+	sig, err := hp.bls.Sign(msg, hp.SecretKey)
 	if err != nil {
+		hp.Logger.Warn("Cannot sign vote", "vote", msg, "err", err)
 		return err
 	}
-	buf := new(bytes.Buffer)
-	if err = msg.EncodeRLP(buf); err != nil {
-		return err
-	}
-	if err = c.backend.SendPeer(c.validators.GetByIndex(c.validators.CalcProposer(msg.UsedViewNumber)), buf.Bytes()); err != nil {
+	// сохраняем сжатое представление подписи
+	msg.Signature, _ = sig.Bytes()
+	data, err := rlp.EncodeToBytes(msg)
+	// отправка лидеру
+	if err = hp.SendPeer(hp.Validators.GetByIndex(hp.Validators.CalcProposer(msg.UsedViewNumber)), data); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (c *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
-	if qc.CurrentViewNumber <= qc.PreviousViewNumber {
-		return false, nil
-	}
-	// проверка 2f+1 подписей, проверка уникальности подписей,
-	// проверка вхождения в список валидаторов
+// VerifyQC валидирует QC.
+func (hp *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
+	// отсекаем повторяющихся валидаторов
 	signers := make(map[uint64]struct{})
-	// отсекаем повторяющиеся элементы
 	for _, v := range qc.ValIndexes {
 		signers[v] = struct{}{}
 	}
-	quorum := int(math.Ceil(2 * float64(len(c.validators.IndexToVal)) / 3))
-	if len(signers) != quorum {
+	// выходим если количество подписей не равно кворуму
+	if uint64(len(signers)) != hp.F() {
 		return false, nil
 	}
-	// проверяем наличие в списке валидаторов
-	publicKeys := make([]crypto.Key, 0, quorum)
+	// проверяем наличие в списке указанных валидаторов
+	// и формируем список публичных ключей
+	publicKeys := make([]crypto.Key, 0, hp.F())
 	for _, v := range qc.ValIndexes {
-		pk := c.validators.GetByIndex(v)
+		pk := hp.Validators.GetByIndex(v)
 		if pk == nil {
 			return false, nil
 		}
 		publicKeys = append(publicKeys, crypto.Key(&pk.PublicKey))
 	}
-	// проверяем агрегат
-	// получение списка публичных ключей
-
-	verify, err := c.bls.AggregateVerify(qc, qc.Signature, publicKeys...)
+	// извлечение подписи из сжатого представления
+	var sig crypto.P2Aggregate
+	sig.Aggregate = new(blst.P2Aggregate)
+	sig.Uncompress(qc.Signature)
+	// верификация
+	verify, err := hp.bls.AggregateVerify(qc, &sig, publicKeys...)
 	if err != nil {
 		return false, err
 	}
