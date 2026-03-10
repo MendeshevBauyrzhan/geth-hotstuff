@@ -50,7 +50,7 @@ func (hp *HotStuffPacemaker) loop() {
 			// голосуем за текущий view
 			hp.sendVote(hp.currentView, hp.precommitSlot)
 			// увеличиваем текущий view
-			hp.currentView++
+			hp.currentView += hp.reuseWindow + 1
 			// запускаем таймер и ждем прогресса
 			hp.timeChan = time.After(hp.computeTimeout())
 			select {
@@ -95,7 +95,7 @@ func (hp *HotStuffPacemaker) onPrecommitExpansion(rs *hottypes.RoundSlot) error 
 	}
 	hp.prepareState = newState
 	hp.setPrepareSlot(rs)
-	hp.currentView = rs.UsedViewNumber
+	hp.currentView = rs.UsedViewNumber + 1
 
 	log.Info("New PREPARE", "block", rs.Proposal.Hash())
 
@@ -137,7 +137,7 @@ func (hp *HotStuffPacemaker) onCommitExpansion(rs *hottypes.RoundSlot) error {
 	hp.setPrecommitSlot(oldPrepare)
 	hp.setCommitSlot(oldPreCommit)
 
-	hp.currentView = rs.UsedViewNumber
+	hp.currentView = rs.UsedViewNumber + 1
 
 	log.Info("Phase shifting", "block", rs.Proposal.Hash())
 
@@ -167,13 +167,10 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 		return
 	}
 	// проверка агрегата
-	// (не выполняется для генезис блока)
-	if msg.QC.CurrentViewNumber != 0 {
-		verify, err = hp.VerifyQC(msg.QC)
-		if err != nil && !verify {
-			log.Warn("QC verification error", "err", err, "msg", msg)
-			return
-		}
+	verify, err = hp.VerifyQC(msg.QC)
+	if err != nil && !verify {
+		log.Warn("QC verification error", "err", err, "msg", msg)
+		return
 	}
 
 	// выполняем действия в соответствии с типом сообщения

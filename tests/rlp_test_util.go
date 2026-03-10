@@ -142,10 +142,10 @@ func checkDecodeFromJSON(s *rlp.Stream, exp interface{}) error {
 	case []byte:
 		b, err := s.Bytes()
 		if err != nil {
-			return addStack("Bytes", exp, err)
+			return addStack("Compress", exp, err)
 		}
 		if !bytes.Equal(b, exp) {
-			return addStack("Bytes", exp, fmt.Errorf("result mismatch: got %x", b))
+			return addStack("Compress", exp, fmt.Errorf("result mismatch: got %x", b))
 		}
 	case []interface{}:
 		if _, err := s.List(); err != nil {

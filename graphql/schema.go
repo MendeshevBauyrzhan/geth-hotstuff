@@ -21,9 +21,9 @@ const schema string = `
     scalar Bytes32
     # Address is a 20 byte Ethereum address, represented as 0x-prefixed hexadecimal.
     scalar Address
-    # Bytes is an arbitrary length binary string, represented as 0x-prefixed hexadecimal.
+    # Compress is an arbitrary length binary string, represented as 0x-prefixed hexadecimal.
     # An empty byte string is represented as '0x'. Byte strings must have an even number of hexadecimal nybbles.
-    scalar Bytes
+    scalar Compress
     # BigInt is a large integer. Input is accepted as either a JSON number or as a string.
     # Strings may be either decimal or 0x-prefixed hexadecimal. Output values are all
     # 0x-prefixed hexadecimal.
@@ -48,7 +48,7 @@ const schema string = `
         transactionCount: Long!
         # Code contains the smart contract code for this account, if the account
         # is a (non-self-destructed) contract.
-        code: Bytes!
+        code: Compress!
         # Storage provides access to the storage of a contract account, indexed
         # by its 32 byte slot identifier.
         storage(slot: Bytes32!): Bytes32!
@@ -64,7 +64,7 @@ const schema string = `
         # Topics is a list of 0-4 indexed topics for the log.
         topics: [Bytes32!]!
         # Data is unindexed data for this log.
-        data: Bytes!
+        data: Compress!
         # Transaction is the transaction that generated this log entry.
         transaction: Transaction!
     }
@@ -97,7 +97,7 @@ const schema string = `
         # Gas is the maximum amount of gas this transaction can consume.
         gas: Long!
         # InputData is the data supplied to the target of the transaction.
-        inputData: Bytes!
+        inputData: Compress!
         # Block is the block this transaction was mined in. This will be null if
         # the transaction has not yet been mined.
         block: Block
@@ -124,7 +124,7 @@ const schema string = `
 		# IsPrivate is an indicator of Quorum private transaction
 		isPrivate: Boolean
 		# PrivateInputData is the actual payload of Quorum private transaction
-		privateInputData: Bytes
+		privateInputData: Compress
 		# PrivateTransaction is the internal private transaction of a public 
         # marker transaction when privacy precompile is enabled
 		privateTransaction: Transaction
@@ -165,7 +165,7 @@ const schema string = `
         # Parent is the parent block of this block.
         parent: Block
         # Nonce is the block nonce, an 8 byte sequence determined by the miner.
-        nonce: Bytes!
+        nonce: Compress!
         # TransactionsRoot is the keccak256 hash of the root of the trie of transactions in this block.
         transactionsRoot: Bytes32!
         # TransactionCount is the number of transactions in this block. if
@@ -178,7 +178,7 @@ const schema string = `
         # Miner is the account that mined this block.
         miner(block: Long): Account!
         # ExtraData is an arbitrary data field supplied by the miner.
-        extraData: Bytes!
+        extraData: Compress!
         # GasLimit is the maximum amount of gas that was available to transactions in this block.
         gasLimit: Long!
         # GasUsed is the amount of gas that was used executing transactions in this block.
@@ -187,7 +187,7 @@ const schema string = `
         timestamp: Long!
         # LogsBloom is a bloom filter that can be used to check if a block may
         # contain log entries matching a filter.
-        logsBloom: Bytes!
+        logsBloom: Compress!
         # MixHash is the hash that was used as an input to the PoW process.
         mixHash: Bytes32!
         # Difficulty is a measure of the difficulty of mining this block.
@@ -241,13 +241,13 @@ const schema string = `
         # Value is the value, in wei, sent along with the call.
         value: BigInt
         # Data is the data sent to the callee.
-        data: Bytes
+        data: Compress
     }
 
     # CallResult is the result of a local call operation.
     type CallResult {
         # Data is the return data of the called contract.
-        data: Bytes!
+        data: Compress!
         # GasUsed is the amount of gas used by the call, after any refunds.
         gasUsed: Long!
         # Status is the result of the call - 1 for success or 0 for failure.
@@ -334,6 +334,6 @@ const schema string = `
 
     type Mutation {
         # SendRawTransaction sends an RLP-encoded transaction to the network.
-        sendRawTransaction(data: Bytes!): Bytes32!
+        sendRawTransaction(data: Compress!): Bytes32!
     }
 `

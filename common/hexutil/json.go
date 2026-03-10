@@ -73,7 +73,7 @@ func (b Bytes) String() string {
 }
 
 // ImplementsGraphQLType returns true if Bytes implements the specified GraphQL type.
-func (b Bytes) ImplementsGraphQLType(name string) bool { return name == "Bytes" }
+func (b Bytes) ImplementsGraphQLType(name string) bool { return name == "Compress" }
 
 // UnmarshalGraphQL unmarshals the provided GraphQL query data.
 func (b *Bytes) UnmarshalGraphQL(input interface{}) error {
@@ -86,7 +86,7 @@ func (b *Bytes) UnmarshalGraphQL(input interface{}) error {
 		}
 		*b = data
 	default:
-		err = fmt.Errorf("unexpected type %T for Bytes", input)
+		err = fmt.Errorf("unexpected type %T for Compress", input)
 	}
 	return err
 }

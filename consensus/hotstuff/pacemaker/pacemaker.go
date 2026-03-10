@@ -155,7 +155,7 @@ func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot)
 		return err
 	}
 	// сохраняем сжатое представление подписи
-	msg.Signature, _ = sig.Bytes()
+	msg.Signature, _ = sig.Compress()
 	data, err := rlp.EncodeToBytes(msg)
 	// отправка лидеру
 	if err = hp.SendPeer(hp.Validators.GetByIndex(hp.Validators.CalcProposer(msg.UsedViewNumber)), data); err != nil {

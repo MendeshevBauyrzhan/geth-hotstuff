@@ -1021,7 +1021,7 @@ var bindTests = []struct {
 			}
 			// Test raising and filtering for events with fixed bytes components
 			var fblob [24]byte
-			copy(fblob[:], []byte("Fixed Bytes"))
+			copy(fblob[:], []byte("Fixed Compress"))
 
 			if _, err := eventer.RaiseFixedBytesEvent(auth, fblob); err != nil {
 				t.Fatalf("failed to raise fixed bytes event: %v", err)

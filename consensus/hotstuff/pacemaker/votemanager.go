@@ -238,7 +238,7 @@ func (hp *HotStuffPacemaker) sendProposal(rs *types.RoundSlot, valIndex uint64) 
 	// если поле подписи пустая
 	if rs.Signature == nil {
 		payload, _ := hp.bls.Sign(msg, hp.SecretKey)
-		msg.Signature, _ = payload.Bytes()
+		msg.Signature, _ = payload.Compress()
 	}
 	// кодирование сообщения
 	payload, _ := rlp.EncodeToBytes(msg)

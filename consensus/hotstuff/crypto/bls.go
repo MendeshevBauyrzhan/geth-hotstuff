@@ -1,11 +1,13 @@
 package crypto
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/rlp"
 	blst "github.com/supranational/blst/bindings/go"
+	"github.com/tyler-smith/go-bip39"
 	"golang.org/x/crypto/sha3"
 )
 
@@ -13,9 +15,30 @@ import (
 type BLS struct {
 }
 
+// DeriveBLSKeyFromMnemonic выводит секретный ключ из сид-фразы кошелька.
+func DeriveBLSKeyFromMnemonic(mnemonic string) (*blst.SecretKey, error) {
+	// получаем seed из мнемоники (BIP39)
+	seed := bip39.NewSeed(mnemonic, "")
+
+	sk := blst.KeyGen(seed)
+	if sk == nil {
+		return nil, errors.New("failed to generate BLS key")
+	}
+
+	return sk, nil
+}
+
 // SecretKey секретный ключ BLS.
 type SecretKey struct {
 	sk *blst.SecretKey
+}
+
+func (sk *SecretKey) Compress() ([]byte, error) {
+	return nil, nil
+}
+
+func (sk *SecretKey) Uncompress(bytes []byte) error {
+	return nil
 }
 
 // PublicKey публичный ключ BLS.
@@ -38,15 +61,11 @@ func (aggr *P2Aggregate) Uncompress(in []byte) error {
 	return nil
 }
 
-func (aggr *P2Aggregate) Bytes() ([]byte, error) {
+func (aggr *P2Aggregate) Compress() ([]byte, error) {
 	return aggr.Aggregate.ToAffine().Compress(), nil
 }
 
-func (sk *SecretKey) Bytes() ([]byte, error) {
-	return sk.sk.Serialize(), nil
-}
-
-func (sig *P2Affine) Bytes() ([]byte, error) {
+func (sig *P2Affine) Compress() ([]byte, error) {
 	return sig.Signature.Compress(), nil
 }
 
@@ -55,8 +74,13 @@ func (sig *P2Affine) Uncompress(in []byte) error {
 	return nil
 }
 
-func (pk *PublicKey) Bytes() ([]byte, error) {
+func (pk *PublicKey) Compress() ([]byte, error) {
 	return pk.pk.Compress(), nil
+}
+
+func (pk *PublicKey) Uncompress(in []byte) error {
+	pk.pk.Uncompress(in)
+	return nil
 }
 
 // Sign подписывает сообщение секретным ключом.

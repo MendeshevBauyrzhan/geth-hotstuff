@@ -12,11 +12,11 @@ import (
 
 // ключи БД
 const (
-	qcViewPrefix         = "qc:view"
-	CommitQCExtraViewKey = "qc:commit"
-	PrepareQCViewKey     = "qc:prepare"
-	PrecommitQCViewKey   = "qc:precommit"
-	hotCountKey          = "qc:hot:count"
+	qcViewPrefix         = "rs:view"
+	CommitQCExtraViewKey = "rs:commit"
+	PrepareQCViewKey     = "rs:prepare"
+	PrecommitQCViewKey   = "rs:precommit"
+	hotCountKey          = "rs:hot:count"
 )
 
 // QCStorage хранит цепочку слотов раундов.

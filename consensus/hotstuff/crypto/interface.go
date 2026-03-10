@@ -10,16 +10,19 @@ type Crypter interface {
 
 // Signature интерфейс подписи.
 type Signature interface {
-	// Bytes возвращает сериализованное представление подписи.
-	Bytes() ([]byte, error)
+	// Compress возвращает сериализованное представление подписи.
+	Compress() ([]byte, error)
 	// Uncompress восстанавливает подпись из сжатого представления.
 	Uncompress([]byte) error
 }
 
-// Key интерфейс ключа (секретного или публичного).
+// Key интерфейс ключа (секретного или пу
+// бличного).
 type Key interface {
-	// Bytes возвращает сериализованное представление ключа.
-	Bytes() ([]byte, error)
+	// Compress возвращает сериализованное представление ключа.
+	Compress() ([]byte, error)
+	// Uncompress восстанавливает подпись из сжатого представления.
+	Uncompress([]byte) error
 }
 
 // CryptoProvider интерфейс схемы подписания с поддержкой агрегации подписей.
