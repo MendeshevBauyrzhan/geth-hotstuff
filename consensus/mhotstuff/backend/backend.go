@@ -1,16 +1,20 @@
 package backend
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
+	"os"
+	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus"
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	hotcrypto "github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
+	hotcrypto "github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/db"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -44,8 +48,8 @@ type HotStuffBackend struct {
 	// распространитель сообщений
 	broadcaster consensus.Broadcaster
 
-	// для доступа к ресурсам клиента
-	eth ethapi.Backend
+	BlockChain *core.BlockChain
+	TxPool     *core.TxPool
 
 	// минимальный таймаут
 	minTimeout time.Duration
@@ -62,37 +66,54 @@ type HotStuffBackend struct {
 	QCStorage *db.QCStorage
 }
 
-/*
-// конфигурация консенсуса
-	// логгер
-	Logger log.Logger
-	// секретный ключ валидатора
-	SecretKey *hotcrypto.SecretKey
-	// индекс валидатора в списке валидаторов
-	Self uint64
-*/
-
 // NewHotStuffBackend инициализирует
-func NewHotStuffBackend(stack *node.Node, eth ethapi.Backend) *HotStuffBackend {
+func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBackend {
 	logger := log.New("module", "backend")
 	logger.Info("Initializing hotstuff backend")
 
-	backend := HotStuffBackend{
-		knownMessages:    new(lru.ARCCache),
-		sentMessages:     new(lru.ARCCache),
-		HotStuffEventMux: new(event.TypeMux),
-		eth:              eth,
+	// получаем блок-чейн и пул транзакций через рефлексию
+	ethbackend := ethapi.(*eth.EthAPIBackend)
+	blockchainObj, err := getPrivateField(ethbackend, "blockchain")
+	if err != nil {
+		return nil
+	}
+	blockchain, ok := blockchainObj.(*core.BlockChain)
+	if !ok {
+		return nil
+	}
+	// 2. Достаём txpool
+	txpoolObj, err := getPrivateField(ethbackend, "txpool")
+	if err != nil {
+		return nil
+	}
+	txpool, ok := txpoolObj.(*core.TxPool)
+	if !ok {
+		return nil
 	}
 
+	// получаем ранее созданный бэкенд MakeChain Engine
+	backend, ok := blockchain.Engine().(*HotStuffBackend)
+	if !ok {
+		logger.Crit("Invalid HotStuff Engine!")
+		return nil
+	}
+
+	backend.knownMessages = new(lru.ARCCache)
+	backend.sentMessages = new(lru.ARCCache)
+	backend.HotStuffEventMux = new(event.TypeMux)
+
+	backend.BlockChain = blockchain
+	backend.TxPool = txpool
+
 	// чтение генезис блока
-	genesisBlock, err := eth.BlockByNumber(nil, 0)
+	genesisBlock, err := ethapi.BlockByNumber(nil, 0)
 	if err != nil {
 		logger.Crit("Failed to get genesis block", "err", err)
 		return nil
 	}
 
 	// получение конфигурации цепочки
-	config := eth.ChainConfig().MHotStuff
+	config := ethapi.ChainConfig().MHotStuff
 	backend.minTimeout = time.Duration(config.MinTimeout) * time.Millisecond
 	backend.maxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
 	backend.deltaTimeout = time.Duration(config.DeltaTimeout) * time.Millisecond
@@ -106,16 +127,62 @@ func NewHotStuffBackend(stack *node.Node, eth ethapi.Backend) *HotStuffBackend {
 			log.Crit("Failed to derive public key from validator", "err", err)
 			return nil
 		}
-		val := hottypes.Validator{PublicKey: *pk}
+		val := hottypes.Validator{PublicKey: pk}
 		backend.Validators.IndexToVal[uint64(i)] = val
 		backend.Validators.ValToAddress[val] = common.HexToAddress(rawval.Address)
+	}
+
+	// извлечение BLS приватного ключа
+	datadir := filepath.Join(stack.Config().DataDir, "geth", "blskeystore")
+	keyStore := hotcrypto.NewBLSKeyStore(datadir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
+	// пароль из переменной окружения
+	password := os.Getenv("BLS_PASSWORD")
+	_sk, _pk, err := keyStore.LoadKey(password)
+	if err != nil {
+		logger.Crit("Failed to load key", "err", err)
+		return nil
+	}
+	// записываем секретный ключ
+	backend.SecretKey.Sk = _sk
+
+	// находим собственный индекс в списке валидаторов
+	backend.Self = -1 // невалидный индекс
+	for key, value := range backend.Validators.IndexToVal {
+		compressedValue, _ := value.PublicKey.Compress()
+		if bytes.Equal(compressedValue, _pk.Compress()) {
+			backend.Self = key
+			break
+		}
+	}
+	// если нашего публичного ключа нет в списке валидаторов
+	if backend.Self == -1 {
+		logger.Crit("Failed to find self", "err", err)
+		return nil
 	}
 
 	// открытие QCStorage
 	backend.QCStorage = db.NewQCStorage(stack.Config().DataDir, genesisBlock.Hash())
 	backend.QCStorage.TwoFPlusOne = backend.F()
 
-	return &backend
+	// создаем логгер
+	backend.Logger = log.New("module", "hotstuff", "index", backend.Self)
+
+	return backend
+}
+
+func getPrivateField(obj interface{}, fieldName string) (interface{}, error) {
+	val := reflect.ValueOf(obj)
+	// Разыменовываем указатель если нужно
+	if val.Kind() == reflect.Ptr {
+		val = val.Elem()
+	}
+	// Получаем поле по имени
+	field := val.FieldByName(fieldName)
+	if !field.IsValid() {
+		return nil, fmt.Errorf("field not found: " + fieldName)
+	}
+	// Даже для неэкспортируемых полей можем получить значение
+	return field.Interface(), nil
 }
 
 // F возвращает максимально допустимое количество византийских отказов в сети.
@@ -319,7 +386,7 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Propo
 	}
 
 	gasPool := new(core.GasPool).AddGas(header.GasLimit) // пул газа
-	pending, err := sb.txpool.Pending()                  // пул транзакций
+	pending, err := sb.TxPool.Pending()                  // пул транзакций
 	if err != nil {
 		return nil, err
 	}

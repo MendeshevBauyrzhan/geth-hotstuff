@@ -45,6 +45,7 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/consensus/istanbul"
 	istanbulBackend "github.com/ethereum/go-ethereum/consensus/istanbul/backend"
+	hotbackend "github.com/ethereum/go-ethereum/consensus/mhotstuff/backend"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/vm"
@@ -2515,7 +2516,11 @@ func MakeChain(ctx *cli.Context, stack *node.Node, useExist bool) (chain *core.B
 			}
 		})
 	}
-	if config.Clique != nil {
+	// MHotStuff
+	if config.MHotStuff != nil {
+		// инициализация происходит в geth после получения всех полей
+		engine = &hotbackend.HotStuffBackend{}
+	} else if config.Clique != nil {
 		engine = clique.New(config.Clique, chainDb)
 	} else if config.Istanbul != nil {
 		log.Warn("WARNING: The attribute config.istanbul is deprecated and will be removed in the future, please use config.ibft on genesis file")

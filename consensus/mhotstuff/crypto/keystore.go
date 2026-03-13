@@ -69,11 +69,11 @@ func (ks *BLSKeyStore) GenerateKey(auth string) error {
 }
 
 // LoadKey загружает ключ по ID
-func (ks *BLSKeyStore) LoadKey(keyID, auth string) (*blst.SecretKey, *blst.P1Affine, error) {
+func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, error) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
 
-	filename := filepath.Join(ks.keyDir, fmt.Sprintf("bls-%s.key", keyID))
+	filename := filepath.Join(ks.keyDir, fmt.Sprintf("bls-%s.key", 1))
 
 	data, err := os.ReadFile(filename)
 	if err != nil {

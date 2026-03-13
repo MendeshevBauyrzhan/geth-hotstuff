@@ -56,7 +56,7 @@ func (k *SecretKey) UnmarshalJSON(j []byte) (err error) {
 	if err != nil {
 		return err
 	}
-	k.sk = sk.sk
+	k.Sk = sk.Sk
 
 	return nil
 }

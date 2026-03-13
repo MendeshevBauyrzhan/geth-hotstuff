@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 
 	"github.com/ethereum/go-ethereum/common"
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/ethdb"
 	"github.com/ethereum/go-ethereum/log"

@@ -32,7 +32,7 @@ func DeriveBLSKeyFromMnemonic(mnemonic string) (*blst.SecretKey, error) {
 
 // SecretKey секретный ключ BLS.
 type SecretKey struct {
-	sk *blst.SecretKey
+	Sk *blst.SecretKey
 }
 
 // PublicKey публичный ключ BLS.
@@ -85,11 +85,6 @@ func (sk *SecretKey) Uncompress(bytes []byte) error {
 	return nil
 }
 
-// SkToPk вычисляет публичный ключ из секретного
-func (sk *SecretKey) SkToPk() *PublicKey {
-	return &PublicKey{new(blst.P1Affine).From(sk.sk)}
-}
-
 // DerivePublicKeyFromString выводит публичный ключ из hex строки
 func DerivePublicKeyFromString(key string) (PublicKey, error) {
 	// убираем префикс
@@ -137,7 +132,7 @@ func (b BLS) Sign(msg Crypter, sk Key) (Signature, error) {
 		return nil, fmt.Errorf("failed to get message bytes: %w", err)
 	}
 	// Подпись
-	sig := new(blst.P2Affine).Sign(_sk.sk, _msg, dst)
+	sig := new(blst.P2Affine).Sign(_sk.Sk, _msg, dst)
 	return &P2Affine{sig}, nil
 }
 

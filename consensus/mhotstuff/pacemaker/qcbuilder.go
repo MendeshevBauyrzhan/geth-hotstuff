@@ -1,9 +1,9 @@
 package pacemaker
 
 import (
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	blst "github.com/supranational/blst/bindings/go"
 )
 

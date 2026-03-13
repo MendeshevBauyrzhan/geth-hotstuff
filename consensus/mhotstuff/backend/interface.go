@@ -2,7 +2,7 @@ package backend
 
 import (
 	"github.com/ethereum/go-ethereum/common"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 )
 
 // Backend это middleware между клиентом Geth и Pacemaker.

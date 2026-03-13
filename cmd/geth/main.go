@@ -30,6 +30,8 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/pluggable"
 	"github.com/ethereum/go-ethereum/cmd/utils"
 	"github.com/ethereum/go-ethereum/common"
+	hotbackend "github.com/ethereum/go-ethereum/consensus/mhotstuff/backend"
+	hotpacemaker "github.com/ethereum/go-ethereum/consensus/mhotstuff/pacemaker"
 	"github.com/ethereum/go-ethereum/console/prompt"
 	"github.com/ethereum/go-ethereum/eth"
 	"github.com/ethereum/go-ethereum/eth/downloader"
@@ -380,6 +382,18 @@ func geth(ctx *cli.Context) error {
 	prepare(ctx)
 	stack, backend := makeFullNode(ctx)
 	defer stack.Close()
+
+	// MHotStuff
+	if ctx.GlobalBool("mhotstuff") {
+		hotStuffBackend := hotbackend.NewHotStuffBackend(stack, backend)
+		hotStuffPacemaker := hotpacemaker.NewHotStuffPacemaker(hotStuffBackend)
+		err := hotStuffPacemaker.Start()
+		defer hotStuffPacemaker.Stop()
+		if err != nil {
+			return err
+		}
+	}
+	// MHotStuff
 
 	startNode(ctx, stack, backend)
 	stack.Wait()

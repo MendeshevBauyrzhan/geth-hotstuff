@@ -3,9 +3,9 @@ package backend
 import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus"
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/p2p"
 	lru "github.com/hashicorp/golang-lru"
 )

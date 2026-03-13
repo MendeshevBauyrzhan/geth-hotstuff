@@ -2,7 +2,7 @@ package types
 
 import (
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
 )
 
 // MessageEvent событие сообщения. Отправляется и принимается консенсусом.

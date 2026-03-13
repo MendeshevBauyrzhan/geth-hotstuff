@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/backend"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/backend"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/rlp"

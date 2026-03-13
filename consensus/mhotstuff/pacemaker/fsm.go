@@ -3,9 +3,9 @@ package pacemaker
 import (
 	"time"
 
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/crypto"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/db"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/log"

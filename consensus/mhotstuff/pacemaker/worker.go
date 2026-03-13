@@ -3,9 +3,9 @@ package pacemaker
 import (
 	"context"
 
-	hotcommon "github.com/ethereum/go-ethereum/consensus/hotstuff/common"
-	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
-	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
+	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/db"
+	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/log"
 )
