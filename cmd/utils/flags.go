@@ -825,6 +825,10 @@ var (
 		Name:  "raft",
 		Usage: "If enabled, uses Raft instead of Quorum Chain for consensus",
 	}
+	MHotStuffFlag = cli.BoolFlag{
+		Name:  "mhotstuff",
+		Usage: "If enabled, uses M-HotStuff",
+	}
 	RaftBlockTimeFlag = cli.IntFlag{
 		Name:  "raftblocktime",
 		Usage: "Amount of time between raft block creations in milliseconds",

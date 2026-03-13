@@ -7,6 +7,7 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/hotstuff/db"
 	hottypes "github.com/ethereum/go-ethereum/consensus/hotstuff/types"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/log"
 )
 
 // Start начало работы Pacemaker.
@@ -74,6 +75,12 @@ func (hp *HotStuffPacemaker) Stop() error {
 	hp.pacemakerCancel()
 	hp.wg.Wait()
 	hp.msgevent.Unsubscribe()
+
+	err := hp.QCStorage.Close()
+	if err != nil {
+		log.Warn("Cannot close QC storage", err)
+		return err
+	}
 
 	hp.Logger.Info("HotStuffPacemaker stopped!")
 

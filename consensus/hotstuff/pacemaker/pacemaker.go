@@ -54,12 +54,6 @@ type HotStuffPacemaker struct {
 
 	// количество таймаутов произошедших подряд
 	timeoutCount uint64
-	// минимальный таймаут
-	minTimeout time.Duration
-	// максимальный таймаут
-	maxTimeout time.Duration
-	// прибавка на валидатора
-	deltaTimeout time.Duration
 	// таймер
 	timeChan <-chan time.Time
 
@@ -110,9 +104,6 @@ func (hp *HotStuffPacemaker) setPrecommitSlot(rs *hottypes.RoundSlot) {
 func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
 	return &HotStuffPacemaker{
 		HotStuffBackend: bc,
-		minTimeout:      time.Duration(bc.Config.MinTimeout) * time.Millisecond,
-		deltaTimeout:    time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
-		maxTimeout:      time.Duration(bc.Config.DeltaTimeout) * time.Millisecond,
 		roundCh:         make(chan struct{}),
 		vm:              make(map[uint64]*VoteSlot),
 	}

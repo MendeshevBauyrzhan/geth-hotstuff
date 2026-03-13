@@ -1,8 +1,10 @@
 package crypto
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/rlp"
@@ -31,14 +33,6 @@ func DeriveBLSKeyFromMnemonic(mnemonic string) (*blst.SecretKey, error) {
 // SecretKey секретный ключ BLS.
 type SecretKey struct {
 	sk *blst.SecretKey
-}
-
-func (sk *SecretKey) Compress() ([]byte, error) {
-	return nil, nil
-}
-
-func (sk *SecretKey) Uncompress(bytes []byte) error {
-	return nil
 }
 
 // PublicKey публичный ключ BLS.
@@ -81,6 +75,51 @@ func (pk *PublicKey) Compress() ([]byte, error) {
 func (pk *PublicKey) Uncompress(in []byte) error {
 	pk.pk.Uncompress(in)
 	return nil
+}
+
+func (sk *SecretKey) Compress() ([]byte, error) {
+	return nil, nil
+}
+
+func (sk *SecretKey) Uncompress(bytes []byte) error {
+	return nil
+}
+
+// SkToPk вычисляет публичный ключ из секретного
+func (sk *SecretKey) SkToPk() *PublicKey {
+	return &PublicKey{new(blst.P1Affine).From(sk.sk)}
+}
+
+// DerivePublicKeyFromString выводит публичный ключ из hex строки
+func DerivePublicKeyFromString(key string) (PublicKey, error) {
+	// убираем префикс
+	key = strings.TrimPrefix(key, "0x")
+	// декодируем из hex
+	keyBin, err := hex.DecodeString(key)
+	if err != nil {
+		return PublicKey{}, err
+	}
+	if len(keyBin) != 48 {
+		return PublicKey{}, fmt.Errorf("Length of public key must be 48 bytes!")
+	}
+	p1affine := new(blst.P1Affine).Uncompress(keyBin)
+	return PublicKey{p1affine}, nil
+}
+
+// DeriveSecretKeyFromString выводит секретный ключ из hex строки
+func DeriveSecretKeyFromString(key string) (SecretKey, error) {
+	// убираем префикс
+	key = strings.TrimPrefix(key, "0x")
+	// декодируем из hex
+	keyBin, err := hex.DecodeString(key)
+	if err != nil {
+		return SecretKey{}, err
+	}
+	if len(keyBin) != 32 {
+		return SecretKey{}, fmt.Errorf("Length of private key must be 32 bytes!")
+	}
+	sk := new(blst.SecretKey).FromBEndian(keyBin)
+	return SecretKey{sk}, nil
 }
 
 // Sign подписывает сообщение секретным ключом.

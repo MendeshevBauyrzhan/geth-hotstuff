@@ -5,34 +5,19 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="9a1b4bec-bce1-4de7-8232-f9410dcd6c36" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/key.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/keystore.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/passphrase.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/abi.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/abi.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/bind/bind_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/bind/bind_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/pack.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/pack.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/accounts/abi/packing_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/accounts/abi/packing_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/common/hexutil/json.go" beforeDir="false" afterPath="$PROJECT_DIR$/common/hexutil/json.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/ethash/algorithm.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/ethash/algorithm.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/account_cache.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/file_cache.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/key.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/keystore.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/passphrase.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/plain.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/presale.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/wallet.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/watch.go" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/blskeystore/watch_fallback.go" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/cmd/utils/flags.go" beforeDir="false" afterPath="$PROJECT_DIR$/cmd/utils/flags.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/backend/backend.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/common/config.go" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/bls.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/crypto/interface.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/crypto/interface.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/db/qcledger.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/db/qcstorage.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/fsm.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/fsm.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/pacemaker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/pacemaker.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/votemanager.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/votemanager.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core/state/snapshot/generate_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/core/state/snapshot/generate_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/graphql/schema.go" beforeDir="false" afterPath="$PROJECT_DIR$/graphql/schema.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/raft/snapshot.go" beforeDir="false" afterPath="$PROJECT_DIR$/raft/snapshot.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/rlp/decode_test.go" beforeDir="false" afterPath="$PROJECT_DIR$/rlp/decode_test.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/rlp_test_util.go" beforeDir="false" afterPath="$PROJECT_DIR$/tests/rlp_test_util.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/worker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/hotstuff/pacemaker/worker.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/params/config.go" beforeDir="false" afterPath="$PROJECT_DIR$/params/config.go" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -78,22 +63,22 @@
     &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
     &quot;git-widget-placeholder&quot;: &quot;main&quot;,
     &quot;go.sdk.automatically.set&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;/home/mendeshev&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/mendeshev/dev/blockchain/quorum/consensus/hotstuff&quot;,
     &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
     &quot;settings.editor.selected.configurable&quot;: &quot;preferences.keymap&quot;
   }
 }</component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
-      <recent name="$PROJECT_DIR$/accounts/blskeystore" />
       <recent name="$PROJECT_DIR$/consensus/hotstuff" />
+      <recent name="$PROJECT_DIR$/accounts/blskeystore" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/consensus/hotstuff/crypto" />
+      <recent name="$PROJECT_DIR$/consensus/hotstuff/common" />
+      <recent name="$PROJECT_DIR$/params" />
       <recent name="$PROJECT_DIR$/consensus/hotstuff" />
       <recent name="$PROJECT_DIR$/consensus/hotstuff/pacemaker" />
-      <recent name="$PROJECT_DIR$/consensus/hotstuff/db" />
-      <recent name="$PROJECT_DIR$/consensus/hotstuff/backend" />
-      <recent name="$PROJECT_DIR$/consensus/hotstuff/types" />
     </key>
   </component>
   <component name="RunManager" selected="Go Build.go build handler.go">

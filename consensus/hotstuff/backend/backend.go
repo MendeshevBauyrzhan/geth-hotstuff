@@ -15,9 +15,11 @@ import (
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/eth"
 	"github.com/ethereum/go-ethereum/event"
+	"github.com/ethereum/go-ethereum/internal/ethapi"
 	"github.com/ethereum/go-ethereum/log"
-	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/node"
 	"github.com/ethereum/go-ethereum/trie"
 	lru "github.com/hashicorp/golang-lru"
 )
@@ -27,8 +29,6 @@ const inmemoryMessages = 1024
 
 // HotStuffBackend реализует Backend.
 type HotStuffBackend struct {
-	// конфигурация консенсуса
-	Config *hotcommon.Config
 	// логгер
 	Logger log.Logger
 
@@ -44,14 +44,15 @@ type HotStuffBackend struct {
 	// распространитель сообщений
 	broadcaster consensus.Broadcaster
 
-	// блок-чейн валидатора
-	BlockChain *core.BlockChain
-	// пул транзакций валидатора
-	txpool *core.TxPool
-	// конфигурация цепочки валидатора
-	chainCfg *params.ChainConfig
-	// читатель блок-чейна по заголовкам
-	headerReader consensus.ChainHeaderReader
+	// для доступа к ресурсам клиента
+	eth ethapi.Backend
+
+	// минимальный таймаут
+	minTimeout time.Duration
+	// максимальный таймаут
+	maxTimeout time.Duration
+	// прибавка на валидатора
+	deltaTimeout time.Duration
 
 	// кэш известных сообщений
 	knownMessages *lru.ARCCache
@@ -59,6 +60,62 @@ type HotStuffBackend struct {
 	sentMessages *lru.ARCCache
 	// цепочка QC
 	QCStorage *db.QCStorage
+}
+
+/*
+// конфигурация консенсуса
+	// логгер
+	Logger log.Logger
+	// секретный ключ валидатора
+	SecretKey *hotcrypto.SecretKey
+	// индекс валидатора в списке валидаторов
+	Self uint64
+*/
+
+// NewHotStuffBackend инициализирует
+func NewHotStuffBackend(stack *node.Node, eth ethapi.Backend) *HotStuffBackend {
+	logger := log.New("module", "backend")
+	logger.Info("Initializing hotstuff backend")
+
+	backend := HotStuffBackend{
+		knownMessages:    new(lru.ARCCache),
+		sentMessages:     new(lru.ARCCache),
+		HotStuffEventMux: new(event.TypeMux),
+		eth:              eth,
+	}
+
+	// чтение генезис блока
+	genesisBlock, err := eth.BlockByNumber(nil, 0)
+	if err != nil {
+		logger.Crit("Failed to get genesis block", "err", err)
+		return nil
+	}
+
+	// получение конфигурации цепочки
+	config := eth.ChainConfig().MHotStuff
+	backend.minTimeout = time.Duration(config.MinTimeout) * time.Millisecond
+	backend.maxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
+	backend.deltaTimeout = time.Duration(config.DeltaTimeout) * time.Millisecond
+
+	// получение списка валидаторов
+	backend.Validators = hottypes.NewValidatorSet()
+	for i, rawval := range config.Validators {
+		// извлечение публичного ключа
+		pk, err := hotcrypto.DerivePublicKeyFromString(rawval.BLSPubKey)
+		if err != nil {
+			log.Crit("Failed to derive public key from validator", "err", err)
+			return nil
+		}
+		val := hottypes.Validator{PublicKey: *pk}
+		backend.Validators.IndexToVal[uint64(i)] = val
+		backend.Validators.ValToAddress[val] = common.HexToAddress(rawval.Address)
+	}
+
+	// открытие QCStorage
+	backend.QCStorage = db.NewQCStorage(stack.Config().DataDir, genesisBlock.Hash())
+	backend.QCStorage.TwoFPlusOne = backend.F()
+
+	return &backend
 }
 
 // F возвращает максимально допустимое количество византийских отказов в сети.
@@ -237,7 +294,7 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
 // LastProposal возвращает последний блок в блок-чейне.
 func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
 	// возвращаем блок только с заголовком, так как содержимое для консенсуса не нужно
-	return types.NewBlock(sb.headerReader.CurrentHeader(), nil, nil, nil, nil)
+	return types.NewBlock(sb.BlockChain.CurrentHeader(), nil, nil, nil, nil)
 }
 
 // BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
@@ -278,7 +335,7 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Propo
 			}
 			// выполнение транзакции
 			receipt, _, err := core.ApplyTransaction(
-				sb.chainCfg,
+				sb.BlockChain.Config(),
 				sb.BlockChain,
 				nil,
 				gasPool,
@@ -328,7 +385,7 @@ func (sb *HotStuffBackend) ExecuteBlock(parentState *state.StateDB, block *types
 	// применяем все транзакции
 	for _, tx := range block.Transactions() {
 		_, _, err := core.ApplyTransaction(
-			sb.chainCfg,
+			sb.BlockChain.Config(),
 			sb.BlockChain,
 			nil,
 			gasPool,

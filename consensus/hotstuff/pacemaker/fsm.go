@@ -48,7 +48,7 @@ func (hp *HotStuffPacemaker) loop() {
 				}
 			}
 			// голосуем за текущий view
-			hp.sendVote(hp.currentView, hp.precommitSlot)
+			hp.sendVote(hp.currentView, hp.prepareSlot)
 			// увеличиваем текущий view
 			hp.currentView += hp.reuseWindow + 1
 			// запускаем таймер и ждем прогресса
