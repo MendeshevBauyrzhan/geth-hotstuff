@@ -5,13 +5,10 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="9a1b4bec-bce1-4de7-8232-f9410dcd6c36" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/metrics.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/backend/backend.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/backend/backend.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/cmd/geth/accountcmd.go" beforeDir="false" afterPath="$PROJECT_DIR$/cmd/geth/accountcmd.go" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/crypto/keystore.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/crypto/keystore.go" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/fsm.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/fsm.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/pacemaker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/pacemaker.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/votemanager.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/votemanager.go" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/worker.go" beforeDir="false" afterPath="$PROJECT_DIR$/consensus/mhotstuff/pacemaker/worker.go" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

@@ -113,13 +113,15 @@ func (hp *HotStuffPacemaker) onPrepareExpansion(rs *hottypes.RoundSlot) error {
 	err = hp.Commit(hp.prepareSlot.Proposal.(*types.Block),
 		hp.prepareSlot.QC.BlockHash,
 		hp.commitSlot.Height+1)
+	if err != nil {
+		panic("Insertion Error! DB has been corrupted!")
+	}
+
 	// отправка метрик
 	elapsed := time.Since(hp.metrics.lastCommitTime)
 	hp.metrics.CommitTime.Update(int64(elapsed))
 	hp.metrics.lastCommitTime = time.Now()
-	if err != nil {
-		panic("Insertion Error! DB has been corrupted!")
-	}
+
 	// обновляем слот после вставки
 	hp.precommitSlot.Proposal = nil
 	hp.precommitSlot.Height = hp.commitSlot.Height + 1

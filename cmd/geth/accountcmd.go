@@ -19,10 +19,13 @@ package main
 import (
 	"fmt"
 	"io/ioutil"
+	"os"
+	"path/filepath"
 
 	"github.com/ethereum/go-ethereum/accounts"
 	"github.com/ethereum/go-ethereum/accounts/keystore"
 	"github.com/ethereum/go-ethereum/cmd/utils"
+	hotcrypto "github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/log"
 	"gopkg.in/urfave/cli.v1"
@@ -290,6 +293,24 @@ func accountCreate(ctx *cli.Context) error {
 	fmt.Printf("- You must NEVER share the secret key with anyone! The key controls access to your funds!\n")
 	fmt.Printf("- You must BACKUP your key file! Without the key, it's impossible to access account funds!\n")
 	fmt.Printf("- You must REMEMBER your password! Without the password, it's impossible to decrypt the key!\n\n")
+
+	// MHotStuff
+	// создание BLS ключа
+	// если выбран алгоритм hotstuff
+	if ctx.GlobalBool("mhotstuff") {
+		// формируем путь к хранилищу BLS ключей
+		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "blskeystore")
+		// создаем хранилище ключей
+		blskeystore := hotcrypto.NewBLSKeyStore(blskeydir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
+		// пароль храниться в переменных окружения
+		blspassword := os.Getenv("BLS_PASSWORD")
+		// генерируем новый ключ и сохраняем
+		if err := blskeystore.GenerateKey(blspassword); err != nil {
+			return err
+		}
+	}
+	// MHotStuff
+
 	return nil
 }
 

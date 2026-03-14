@@ -62,7 +62,7 @@ func (ks *BLSKeyStore) GenerateKey(auth string) error {
 		return errors.New("failed to generate BLS key")
 	}
 	publicKey := new(blst.P1Affine).From(privateKey)
-	if err := ks.saveKey(privateKey, publicKey, auth); err != nil {
+	if err := ks.SaveKey(privateKey, publicKey, auth); err != nil {
 		return err
 	}
 	return nil
@@ -115,8 +115,8 @@ func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, er
 	return nil, nil, errors.New("invalid key file format")
 }
 
-// saveKey сохраняет ключ в файл
-func (ks *BLSKeyStore) saveKey(privateKey *blst.SecretKey, publicKey *blst.P1Affine, auth string) error {
+// SaveKey сохраняет ключ в файл
+func (ks *BLSKeyStore) SaveKey(privateKey *blst.SecretKey, publicKey *blst.P1Affine, auth string) error {
 	keyJSON := BLSKeyJSON{
 		Version: 1,
 	}
