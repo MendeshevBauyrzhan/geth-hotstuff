@@ -52,11 +52,11 @@ type HotStuffBackend struct {
 	TxPool     *core.TxPool
 
 	// минимальный таймаут
-	minTimeout time.Duration
+	MinTimeout time.Duration
 	// максимальный таймаут
-	maxTimeout time.Duration
+	MaxTimeout time.Duration
 	// прибавка на валидатора
-	deltaTimeout time.Duration
+	DeltaTimeout time.Duration
 
 	// кэш известных сообщений
 	knownMessages *lru.ARCCache
@@ -114,9 +114,9 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 
 	// получение конфигурации цепочки
 	config := ethapi.ChainConfig().MHotStuff
-	backend.minTimeout = time.Duration(config.MinTimeout) * time.Millisecond
-	backend.maxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
-	backend.deltaTimeout = time.Duration(config.DeltaTimeout) * time.Millisecond
+	backend.MinTimeout = time.Duration(config.MinTimeout) * time.Millisecond
+	backend.MaxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
+	backend.DeltaTimeout = time.Duration(config.DeltaTimeout) * time.Millisecond
 
 	// получение списка валидаторов
 	backend.Validators = hottypes.NewValidatorSet()

@@ -44,13 +44,13 @@ func (hp *HotStuffPacemaker) loop() {
 				if slot.QC.Expands(hp.precommitSlot) {
 					hp.onPrecommitExpansion(slot)
 				} else if slot.QC.Expands(hp.prepareSlot) {
-					hp.onPrecommitExpansion(slot)
+					hp.onPrepareExpansion(slot)
 				}
 			}
 			// голосуем за текущий view
 			hp.sendVote(hp.currentView, hp.prepareSlot)
 			// увеличиваем текущий view
-			hp.currentView += hp.reuseWindow + 1
+			hp.setCurrentView(hp.currentView + hp.reuseWindow + 1)
 			// запускаем таймер и ждем прогресса
 			hp.timeChan = time.After(hp.computeTimeout())
 			select {
@@ -95,15 +95,14 @@ func (hp *HotStuffPacemaker) onPrecommitExpansion(rs *hottypes.RoundSlot) error 
 	}
 	hp.prepareState = newState
 	hp.setPrepareSlot(rs)
-	hp.currentView = rs.UsedViewNumber + 1
-
+	hp.setCurrentView(hp.currentView + rs.UsedViewNumber + 1)
 	log.Info("New PREPARE", "block", rs.Proposal.Hash())
 
 	return nil
 }
 
-// onCommitExpansion вызывается при получении слота который расширяет PREPARE
-func (hp *HotStuffPacemaker) onCommitExpansion(rs *hottypes.RoundSlot) error {
+// onPrepareExpansion вызывается при получении слота который расширяет PREPARE
+func (hp *HotStuffPacemaker) onPrepareExpansion(rs *hottypes.RoundSlot) error {
 	// проверка блока
 	newState, err := hp.TryProgressState(hp.prepareState, rs)
 	if err != nil {
@@ -114,6 +113,10 @@ func (hp *HotStuffPacemaker) onCommitExpansion(rs *hottypes.RoundSlot) error {
 	err = hp.Commit(hp.prepareSlot.Proposal.(*types.Block),
 		hp.prepareSlot.QC.BlockHash,
 		hp.commitSlot.Height+1)
+	// отправка метрик
+	elapsed := time.Since(hp.metrics.lastCommitTime)
+	hp.metrics.CommitTime.Update(int64(elapsed))
+	hp.metrics.lastCommitTime = time.Now()
 	if err != nil {
 		panic("Insertion Error! DB has been corrupted!")
 	}
@@ -137,7 +140,7 @@ func (hp *HotStuffPacemaker) onCommitExpansion(rs *hottypes.RoundSlot) error {
 	hp.setPrecommitSlot(oldPrepare)
 	hp.setCommitSlot(oldPreCommit)
 
-	hp.currentView = rs.UsedViewNumber + 1
+	hp.setCurrentView(hp.currentView + rs.UsedViewNumber + 1)
 
 	log.Info("Phase shifting", "block", rs.Proposal.Hash())
 

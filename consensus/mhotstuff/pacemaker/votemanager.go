@@ -26,7 +26,7 @@ type VoteSlot struct {
 // computeLiederTimeout() реализует вычисление таймаута лидера.
 func (hp *HotStuffPacemaker) computeLiederTimeout() time.Duration {
 	// базовый таймаут = минимальный + прибавка на валидатора * количество валидаторов
-	base := hp.minTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.deltaTimeout
+	base := hp.MinTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.DeltaTimeout
 	// экспоненциальное увеличение в зависимости от количества таймаутов произошедших подряд
 	base = base * (1 << hp.timeoutLiederCount.Load())
 	// количество таймаутов не может быть больше 30
@@ -35,8 +35,8 @@ func (hp *HotStuffPacemaker) computeLiederTimeout() time.Duration {
 		hp.timeoutLiederCount.Store(30)
 	}
 	// проверка на превышение максимального таймаута
-	if base > hp.maxTimeout {
-		base = hp.maxTimeout
+	if base > hp.MaxTimeout {
+		base = hp.MaxTimeout
 	}
 	return base
 }

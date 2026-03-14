@@ -62,6 +62,14 @@ type HotStuffPacemaker struct {
 	vmMu sync.RWMutex
 	// таймауты лидера
 	timeoutLiederCount atomic.Uint64
+
+	// метрики
+	metrics *HotStuffMetrics
+}
+
+func (hp *HotStuffPacemaker) setCurrentView(newValue uint64) {
+	hp.currentView = newValue
+	hp.metrics.CurrentView.Update(int64(hp.currentView))
 }
 
 func (hp *HotStuffPacemaker) getCommitSlot() *hottypes.RoundSlot {
@@ -86,6 +94,7 @@ func (hp *HotStuffPacemaker) setPrepareSlot(rs *hottypes.RoundSlot) {
 	hp.prepareMU.Lock()
 	defer hp.prepareMU.Unlock()
 	hp.prepareSlot = rs
+	hp.metrics.PrepareView.Update(int64(hp.prepareSlot.UsedViewNumber))
 }
 
 func (hp *HotStuffPacemaker) getPrecommitSlot() *hottypes.RoundSlot {
@@ -106,13 +115,14 @@ func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
 		HotStuffBackend: bc,
 		roundCh:         make(chan struct{}),
 		vm:              make(map[uint64]*VoteSlot),
+		metrics:         NewHotStuffMetrics(),
 	}
 }
 
 // computeTimeout вычисляет таймаут для текущего раунда.
 func (hp *HotStuffPacemaker) computeTimeout() time.Duration {
 	// базовый таймаут = минимальный + прибавка на валидатора * количество валидаторов
-	base := hp.minTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.deltaTimeout
+	base := hp.MinTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.DeltaTimeout
 	// экспоненциальное увеличение в зависимости от количества таймаутов произошедших подряд
 	base = base * (1 << hp.timeoutCount)
 	// количество таймаутов не может быть больше 30
@@ -121,8 +131,8 @@ func (hp *HotStuffPacemaker) computeTimeout() time.Duration {
 		hp.timeoutCount = 30
 	}
 	// проверка на превышение максимального таймаута
-	if base > hp.maxTimeout {
-		base = hp.maxTimeout
+	if base > hp.MaxTimeout {
+		base = hp.MaxTimeout
 	}
 	return base
 }

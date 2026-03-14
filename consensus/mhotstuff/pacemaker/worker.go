@@ -16,10 +16,10 @@ func (hp *HotStuffPacemaker) Start() error {
 	hp.msgevent = hp.HotStuffEventMux.Subscribe(hottypes.MessageEvent{})
 
 	// слоты фаз
-	hp.commitSlot = hp.QCStorage.GetPhaseSlot(db.CommitQCExtraViewKey)
-	hp.prepareSlot = hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey)
-	hp.precommitSlot = hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey)
-	hp.currentView = hp.prepareSlot.UsedViewNumber
+	hp.setCommitSlot(hp.QCStorage.GetPhaseSlot(db.CommitQCExtraViewKey))
+	hp.setPrepareSlot(hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey))
+	hp.setPrecommitSlot(hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey))
+	hp.setCurrentView(hp.prepareSlot.UsedViewNumber)
 
 	// проверка того что блок указанный в commitSlot был вставлен в блок-чейн
 	// (восстановление после аварийного завершения)
