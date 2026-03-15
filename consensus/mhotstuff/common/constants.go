@@ -19,8 +19,6 @@ var (
 	EmptyBlockNonce = types.BlockNonce{}
 	// хэш пустого ввода
 	EmptyInputHash = common.HexToHash("0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470")
-	// минимальный газ блока
-	MinGasLimit uint64 = 30000000
 )
 
 const (

@@ -299,7 +299,7 @@ func accountCreate(ctx *cli.Context) error {
 	// если выбран алгоритм hotstuff
 	if ctx.GlobalBool("mhotstuff") {
 		// формируем путь к хранилищу BLS ключей
-		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "blskeystore")
+		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "geth", "blskeystore")
 		// создаем хранилище ключей
 		blskeystore := hotcrypto.NewBLSKeyStore(blskeydir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
 		// пароль храниться в переменных окружения

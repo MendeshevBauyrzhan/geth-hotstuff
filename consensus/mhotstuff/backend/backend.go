@@ -64,6 +64,7 @@ type HotStuffBackend struct {
 	sentMessages *lru.ARCCache
 	// цепочка QC
 	QCStorage *db.QCStorage
+	GasLimit  uint64
 }
 
 // NewHotStuffBackend инициализирует
@@ -81,7 +82,7 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 	if !ok {
 		return nil
 	}
-	// 2. Достаём txpool
+	// достаём txpool
 	txpoolObj, err := getPrivateField(ethbackend, "txpool")
 	if err != nil {
 		return nil
@@ -91,7 +92,7 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 		return nil
 	}
 
-	// получаем ранее созданный бэкенд MakeChain Engine
+	// получаем ранее созданный бэкенд
 	backend, ok := blockchain.Engine().(*HotStuffBackend)
 	if !ok {
 		logger.Crit("Invalid HotStuff Engine!")
@@ -114,6 +115,7 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 
 	// получение конфигурации цепочки
 	config := ethapi.ChainConfig().MHotStuff
+	backend.GasLimit = genesisBlock.GasLimit()
 	backend.MinTimeout = time.Duration(config.MinTimeout) * time.Millisecond
 	backend.MaxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
 	backend.DeltaTimeout = time.Duration(config.DeltaTimeout) * time.Millisecond
@@ -373,7 +375,7 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Propo
 	header := &types.Header{
 		ParentHash: parentHash,
 		Time:       uint64(time.Now().Unix()),
-		GasLimit:   hotcommon.MinGasLimit,
+		GasLimit:   sb.GasLimit,
 		Coinbase:   common.Address{},
 		Nonce:      hotcommon.EmptyBlockNonce,
 		MixDigest:  hotcommon.HotStuffDigest,
