@@ -2,7 +2,6 @@ package pacemaker
 
 import (
 	"context"
-	"fmt"
 	"math/big"
 	"sync"
 	"time"
@@ -97,25 +96,20 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 	if !ok {
 		return
 	}
-	hp.Logger.Debug("ProcessVote", "vote", vote)
 
 	if vote.BlockHash != hp.GenesisHash || vote.PreviousViewNumber != 0 {
 		// проверка агрегата
 		verify, err := hp.VerifyQC(msg.QC)
 		if err != nil && !verify {
-			hp.Logger.Warn("QC verification error", "err", err, "msg", msg)
+			hp.Logger.Warn("QC verification error", "err", err)
 			return
 		}
-	} else {
-		hp.Logger.Debug("QC verification passed for genesis", "msg", msg)
 	}
 
 	// проверка того что являемся ли мы лидером для раунда указанного в сообщения
 	if hp.Validators.CalcProposer(msg.UsedViewNumber) != hp.Self {
 		return
 	}
-
-	hp.Logger.Debug("I am lieder", "id", hp.Self)
 
 	// получение слота за view голоса
 	lot, ok := hp.getSlotPointer(msg.UsedViewNumber)
@@ -132,15 +126,12 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 		}
 		hp.setSlotPointer(msg.UsedViewNumber, lot)
 		go hp.waiter(msg.UsedViewNumber, lot)
-		hp.Logger.Debug("Started waiter and created lot")
 	} else if lot == nil {
-		hp.Logger.Debug("lot is nil")
 		return
 	}
 
 	// если этот валидатор голосовал в этом view то, отклоняем его голос
 	if _, ok = lot.voted[msg.ValIndex]; ok {
-		hp.Logger.Debug("already voted")
 		return
 	}
 
@@ -153,7 +144,6 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 				prepareSlot.Proposal = hp.BlockChain.GetBlock(prepareSlot.BlockHash, prepareSlot.Height)
 			}
 			hp.sendProposal(&prepareSlot, msg.ValIndex)
-			hp.Logger.Debug("prepare fixing")
 			return
 		}
 	}
@@ -162,7 +152,6 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 		if next.QC.BlockHash == vote.BlockHash && next.QC.PreviousViewNumber == vote.PreviousViewNumber {
 			next.Proposal = hp.BlockChain.GetBlock(next.BlockHash, next.Height)
 			hp.sendProposal(next, msg.ValIndex)
-			hp.Logger.Debug("sent sync")
 			return
 		}
 	}
@@ -177,7 +166,6 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 		// создаем QCBuilder
 		qcb = NewQCBuilder(hp.Validators)
 		lot.votes[*vote] = qcb
-		hp.Logger.Debug("Create new QC builder!")
 	}
 	// добавляем подпись в агрегат
 	err := qcb.Add(msg)
@@ -185,15 +173,12 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 		log.Warn("QC add error", "err", err)
 		return
 	}
-	hp.Logger.Debug("sig added to aggr")
 	// помечаем что валидатор уже проголосовал
 	lot.voted[msg.ValIndex] = struct{}{}
 	// если кворум собран
 	if qcb.Count == 2*hp.F()+1 {
-		hp.Logger.Debug("quorum is ready")
 		// формируем QC
 		aggregate := qcb.GetQuorum()
-		fmt.Println(aggregate.String())
 		aggregate.PreviousViewNumber = vote.PreviousViewNumber
 		aggregate.BlockHash = vote.BlockHash
 		// слот к отправке
@@ -211,19 +196,18 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 func (hp *HotStuffPacemaker) sendProposal(rs *types.RoundSlot, valIndex uint64) {
 	// если передан пустой слот выходим
 	if rs.QC == nil {
-		hp.Logger.Debug("Send proposal got nil rs")
 		return
 	}
 	// необходима ли распространение
 	isNeedBroadCast := false
 	// если блок слота пуст
 	if rs.Proposal == nil {
-		hp.Logger.Debug("Need broadcast")
 		// создаем блок
 		var err error
 		rs.Proposal, err = hp.BuildProposal(rs.QC.BlockHash, new(big.Int).SetUint64(hp.getPrepareSlot().Height+1))
 		if err != nil {
 			log.Warn("Build proposal error", "err", err)
+			return
 		}
 		isNeedBroadCast = true
 	}
@@ -236,7 +220,6 @@ func (hp *HotStuffPacemaker) sendProposal(rs *types.RoundSlot, valIndex uint64) 
 	}
 	// если поле подписи пустая
 	if rs.Signature == nil {
-		hp.Logger.Debug("Sig is nil")
 		sig, err := hp.bls.Sign(msg, hp.SecretKey)
 		if err != nil {
 			hp.Logger.Warn("Sign error", "err", err)
@@ -250,14 +233,11 @@ func (hp *HotStuffPacemaker) sendProposal(rs *types.RoundSlot, valIndex uint64) 
 	payload, _ := rlp.EncodeToBytes(msg)
 	// распространяем при необходимости
 	if isNeedBroadCast {
-		hp.Logger.Debug("Broadcast got proposal")
 		hp.Broadcast(hp.Validators, payload)
-		hp.Logger.Info("Sent new proposal", "block", rs.Proposal.Hash())
 		return
 	}
-	hp.Logger.Debug("Or need send")
 	// отправка конкретному узлу
 	val := hp.Validators.IndexToVal[valIndex]
 	hp.SendPeer(&val, payload)
-	hp.Logger.Info("Sent high PREPARE or sync proposal", "block", rs.Proposal.Hash(), "view", rs.UsedViewNumber)
+	// логирование
 }

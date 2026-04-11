@@ -167,7 +167,7 @@ func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot)
 	// подписываем сообщение
 	sig, err := hp.bls.Sign(msg, hp.SecretKey)
 	if err != nil {
-		hp.Logger.Warn("Cannot sign vote", "vote", msg, "err", err)
+		hp.Logger.Warn("Cannot sign vote", "err", err)
 		return err
 	}
 	// сохраняем сжатое представление подписи
@@ -176,7 +176,7 @@ func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot)
 	copy(msg.Signature, sigBytes)
 	data, err := rlp.EncodeToBytes(msg)
 	if err != nil {
-		hp.Logger.Warn("Cannot encode vote", "vote", msg, "err", err)
+		hp.Logger.Warn("Cannot encode vote", "err", err)
 	}
 	// отправка лидеру
 	if err = hp.SendPeer(hp.Validators.GetByIndex(liederIndex), data); err != nil {

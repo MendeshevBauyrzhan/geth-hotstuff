@@ -118,15 +118,6 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) (*HotStuffBacke
 		backend.Validators.IndexToVal[uint64(i)] = val
 	}
 
-	// вывод списка валидаторов (DEBUG):
-	fmt.Println("Извлеченный список валидаторов: ")
-	for index, val := range backend.Validators.IndexToVal {
-		address := backend.Validators.ValToAddress[val]
-		_pk, _ := val.Compress()
-		pk := hex.EncodeToString(_pk)
-		fmt.Printf("%d: %s | %s\n", index, "0x"+pk, address.String())
-	}
-
 	// извлечение BLS приватного ключа
 	datadir := filepath.Join(stack.Config().DataDir, "geth", "blskeystore")
 	keyStore := hotcrypto.NewBLSKeyStore(datadir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
@@ -156,7 +147,6 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) (*HotStuffBacke
 		logger.Crit("Failed to find self", "err", err)
 		return nil, err
 	}
-	fmt.Println("I am", backend.Self)
 
 	// проверяем что можно подписать и верифицировать сообщение:
 	bls := hotcrypto.BLS{}
@@ -192,7 +182,6 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) (*HotStuffBacke
 
 func (hp *HotStuffBackend) HandOverPeers(stack *node.Node) {
 	addrs, _ := getAddressesFromStaticNodes(stack.Config().DataDir)
-	fmt.Println(addrs)
 	for i, val := range hp.Validators.IndexToVal {
 		hp.Validators.ValToAddress[val] = addrs[i]
 	}
@@ -300,8 +289,6 @@ func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorList, payload []byte) 
 				err := p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
 				if err != nil {
 					sb.Logger.Debug("FAIL: Gossip to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
-				} else {
-					sb.Logger.Debug("SUCCESS:Gossip to ", "addr", addr.String(), "msg", hex.EncodeToString(payload))
 				}
 			}(addr, p)
 		}
@@ -365,9 +352,7 @@ func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) err
 		go func(addr common.Address, p consensus.Peer) {
 			err := p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
 			if err != nil {
-				sb.Logger.Debug("FAIL: Send to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
-			} else {
-				sb.Logger.Debug("SUCCESS: Send to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
+				sb.Logger.Debug("FAIL: Send to ", "addr", addr.String(), "err", err)
 			}
 		}(addr, p)
 	}
@@ -383,7 +368,6 @@ func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal) error {
 		sb.Logger.Crit("Failed to insert block!", "err", err)
 		return err
 	}
-	sb.Logger.Info("Inserted block", "hash", block.Hash(), "parentHash", block.ParentHash(), "height", block.NumberU64())
 	return nil
 }
 
@@ -432,8 +416,6 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
 		return hotcommon.ErrInvalidDifficulty
 	}
 
-	sb.Logger.Debug("Verify:Correct block", "hash", block.Hash(), "height", block.NumberU64(), "parentHash", block.ParentHash())
-
 	return nil
 }
 
@@ -445,8 +427,11 @@ func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
 
 // BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
 func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash, number *big.Int) (hottypes.Proposal, error) {
-	sb.Logger.Debug("BuildProposal: starting block building...", parentHash)
-
+	// проверяем наличие транзакций в пуле
+	pendingTxCount, _ := sb.TxPool.Stats()
+	if pendingTxCount == 0 {
+		return nil, fmt.Errorf("no pending transactions")
+	}
 	// извлекаем последний блок
 	parent := sb.LastProposal().(*types.Block)
 
@@ -521,8 +506,6 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash, number *big.Int
 		trie.NewStackTrie(nil),
 	)
 
-	sb.Logger.Debug("BuildBlock: successfully built block", "hash", block.Hash(), "parentHash", block.ParentHash())
-
 	return block, nil
 }
 
@@ -552,12 +535,10 @@ func (sb *HotStuffBackend) ExecuteBlock(parentState *state.StateDB, block *types
 			false,
 		)
 		if err != nil {
-			sb.Logger.Debug("ExecuteBlock: cannot apply transaction", "hash", block.Hash(), "parentHash", block.ParentHash(), "err", err)
+			sb.Logger.Warn("ExecuteBlock: cannot apply transaction", "hash", block.Hash(), "parentHash", block.ParentHash(), "err", err)
 			return nil
 		}
 	}
-
-	sb.Logger.Debug("ExecuteBlock: successfully executed block", "hash", block.Hash(), "parentHash", block.ParentHash())
 
 	// возвращаем новое состояние
 	return newState

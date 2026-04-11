@@ -2,7 +2,6 @@ package pacemaker
 
 import (
 	"context"
-	"fmt"
 
 	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/db"
@@ -25,10 +24,6 @@ func (hp *HotStuffPacemaker) Start() error {
 	lastProposal := hp.LastProposal()
 	// если блок не соответствует по высоте или хэшу
 	if lastProposal.Number().Uint64() != hp.commitSlot.Height || lastProposal.Hash() != hp.commitSlot.BlockHash {
-		fmt.Println(lastProposal.Number().Uint64())
-		fmt.Println(hp.commitSlot.Height)
-		fmt.Println(lastProposal.Hash())
-		fmt.Println(hp.commitSlot.BlockHash)
 		return hotcommon.ErrInvalidChain
 	}
 

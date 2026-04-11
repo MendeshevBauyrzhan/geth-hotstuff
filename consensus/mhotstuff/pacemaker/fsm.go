@@ -1,7 +1,6 @@
 package pacemaker
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
@@ -60,10 +59,9 @@ func (hp *HotStuffPacemaker) loop() {
 			// голосуем за следующий view
 			err := hp.sendVote(hp.currentView, hp.prepareSlot)
 			if err != nil {
-				fmt.Println("fail to send vote:", err)
+				hp.Logger.Warn("Failed to sent vote", "err", err)
 			}
 			// увеличиваем текущий view
-			hp.Logger.Debug("new view: ", hp.currentView)
 			// запускаем таймер и ждем прогресса
 			hp.timeChan = time.After(hp.computeTimeout())
 			select {
@@ -200,7 +198,7 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	sig.Uncompress(msg.Signature)
 	verify, err := hp.bls.Verify(msg, sig, &hp.Validators.GetByIndex(msg.ValIndex).PublicKey)
 	if err != nil || !verify {
-		hp.Logger.Warn("Invalid signature", "err", err, "msg", msg)
+		hp.Logger.Warn("Invalid signature", "err", err)
 		return
 	}
 
@@ -208,11 +206,10 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	switch msg.Dom {
 	// для сообщения ProposeBlock
 	case crypto.DomainPropose:
-		hp.Logger.Debug("Got Propose Block!")
 		// проверка агрегата
 		verify, err = hp.VerifyQC(msg.QC)
 		if err != nil || !verify {
-			hp.Logger.Warn("QC verification error", "err", err, "msg", msg)
+			hp.Logger.Warn("QC verification error", "err", err)
 			return
 		}
 		// если отправитель не является лидером раунда
@@ -255,7 +252,6 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 		if err = hp.QCStorage.SaveSlot(slot); err != nil {
 			return
 		}
-		hp.Logger.Debug("Saved Slot!")
 		// если слот создает прогресс (расширяет  PREPARE или PRE-COMMIT)
 		if slot.QC.Expands(hp.getPrecommitSlot()) || slot.QC.Expands(hp.getPrepareSlot()) {
 			hp.setReadState(slot.UsedViewNumber, true)
