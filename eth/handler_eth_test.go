@@ -42,7 +42,7 @@ import (
 )
 
 // testEthHandler is a mock event handler to listen for inbound network requests
-// on the `eth` protocol and convert them into a more easily testable form.
+// on the `Eth` protocol and convert them into a more easily testable form.
 type testEthHandler struct {
 	blockBroadcasts event.Feed
 	txAnnounces     event.Feed
@@ -75,7 +75,7 @@ func (h *testEthHandler) Handle(peer *eth.Peer, packet eth.Packet) error {
 		return nil
 
 	default:
-		panic(fmt.Sprintf("unexpected eth packet type in tests: %T", packet))
+		panic(fmt.Sprintf("unexpected Eth packet type in tests: %T", packet))
 	}
 }
 
@@ -367,7 +367,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 					seen[hash] = struct{}{}
 				}
 			case <-bcasts:
-				t.Errorf("initial tx broadcast received on post eth/65")
+				t.Errorf("initial tx broadcast received on post Eth/65")
 			}
 
 		default:
@@ -516,7 +516,7 @@ func testQuorumTransactionPropagation(t *testing.T, protocol uint) {
 			wgPeersRegistered.Done()
 			// intercept the received messages to make sure is the p2p type we are looking for
 			for e := peer.ExpectPeerMessage(uint64(eth.TransactionsMsg), txs); e != nil; {
-				t.Errorf("tx announce received on pre eth/65. errorL %s", e)
+				t.Errorf("tx announce received on pre Eth/65. errorL %s", e)
 				return e
 			}
 			wgExpectPeerMessages.Done()
@@ -534,7 +534,7 @@ func testQuorumTransactionPropagation(t *testing.T, protocol uint) {
 
 // End Quorum
 
-// Tests that post eth protocol handshake, clients perform a mutual checkpoint
+// Tests that post Eth protocol handshake, clients perform a mutual checkpoint
 // challenge to validate each other's chains. BlockHash mismatches, or missing ones
 // during a fast sync should lead to the peer getting dropped.
 func TestCheckpointChallenge(t *testing.T) {

@@ -32,21 +32,21 @@ func TestFastSyncDisabling65(t *testing.T) { testFastSyncDisabling(t, eth.ETH65)
 func TestFastSyncDisabling66(t *testing.T) { testFastSyncDisabling(t, eth.ETH66) }
 
 // Tests that fast sync gets disabled as soon as a real block is successfully
-// imported into the blockchain.
+// imported into the Blockchain.
 func testFastSyncDisabling(t *testing.T, protocol uint) {
 	t.Parallel()
 
 	// Create an empty handler and ensure it's in fast sync mode
 	empty := newTestHandler()
 	if atomic.LoadUint32(&empty.handler.fastSync) == 0 {
-		t.Fatalf("fast sync disabled on pristine blockchain")
+		t.Fatalf("fast sync disabled on pristine Blockchain")
 	}
 	defer empty.close()
 
 	// Create a full handler and ensure fast sync ends up disabled
 	full := newTestHandlerWithBlocks(1024)
 	if atomic.LoadUint32(&full.handler.fastSync) == 1 {
-		t.Fatalf("fast sync not disabled on non-empty blockchain")
+		t.Fatalf("fast sync not disabled on non-empty Blockchain")
 	}
 	defer full.close()
 

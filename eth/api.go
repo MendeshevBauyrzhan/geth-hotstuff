@@ -125,7 +125,7 @@ func (api *PrivateMinerAPI) SetGasPrice(gasPrice hexutil.Big) bool {
 	api.e.gasPrice = (*big.Int)(&gasPrice)
 	api.e.lock.Unlock()
 
-	api.e.txPool.SetGasPrice((*big.Int)(&gasPrice))
+	api.e.Txpool.SetGasPrice((*big.Int)(&gasPrice))
 	return true
 }
 
@@ -152,7 +152,7 @@ func NewPrivateAdminAPI(eth *Ethereum) *PrivateAdminAPI {
 	return &PrivateAdminAPI{eth: eth}
 }
 
-// ExportChain exports the current blockchain into a local file,
+// ExportChain exports the current Blockchain into a local file,
 // or a range of blocks if first and last are non-nil
 func (api *PrivateAdminAPI) ExportChain(file string, first *uint64, last *uint64) (bool, error) {
 	if first == nil && last != nil {
@@ -180,7 +180,7 @@ func (api *PrivateAdminAPI) ExportChain(file string, first *uint64, last *uint64
 		defer writer.(*gzip.Writer).Close()
 	}
 
-	// Export the blockchain
+	// Export the Blockchain
 	if first != nil {
 		if err := api.eth.BlockChain().ExportN(writer, *first, *last); err != nil {
 			return false, err
@@ -201,7 +201,7 @@ func hasAllBlocks(chain *core.BlockChain, bs []*types.Block) bool {
 	return true
 }
 
-// ImportChain imports a blockchain from a local file.
+// ImportChain imports a Blockchain from a local file.
 func (api *PrivateAdminAPI) ImportChain(file string) (bool, error) {
 	// Make sure the can access the file to import
 	in, err := os.Open(file)
@@ -285,7 +285,7 @@ func (api *PublicDebugAPI) PrivateStateRoot(ctx context.Context, blockNr rpc.Blo
 }
 
 func (api *PublicDebugAPI) DefaultStateRoot(ctx context.Context, blockNr rpc.BlockNumber) (common.Hash, error) {
-	psm, err := api.eth.blockchain.PrivateStateManager().StateRepository(api.eth.blockchain.CurrentBlock().Hash())
+	psm, err := api.eth.Blockchain.PrivateStateManager().StateRepository(api.eth.Blockchain.CurrentBlock().Hash())
 	if err != nil {
 		return common.Hash{}, err
 	}
@@ -302,9 +302,9 @@ func (api *PublicDebugAPI) DefaultStateRoot(ctx context.Context, blockNr rpc.Blo
 	}
 	var block *types.Block
 	if blockNr == rpc.LatestBlockNumber {
-		block = api.eth.blockchain.CurrentBlock()
+		block = api.eth.Blockchain.CurrentBlock()
 	} else {
-		block = api.eth.blockchain.GetBlockByNumber(uint64(blockNr))
+		block = api.eth.Blockchain.GetBlockByNumber(uint64(blockNr))
 	}
 	if block == nil {
 		return common.Hash{}, fmt.Errorf("block #%d not found", blockNr)
@@ -378,7 +378,7 @@ const AccountRangeMaxResults = 256
 
 // AccountRange enumerates all accounts in the given block and start point in paging request
 func (api *PublicDebugAPI) AccountRange(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash, start []byte, maxResults int, nocode, nostorage, incompletes bool) (state.IteratorDump, error) {
-	psm, err := api.eth.blockchain.PrivateStateManager().ResolveForUserContext(ctx)
+	psm, err := api.eth.Blockchain.PrivateStateManager().ResolveForUserContext(ctx)
 	if err != nil {
 		return state.IteratorDump{}, err
 	}
@@ -393,9 +393,9 @@ func (api *PublicDebugAPI) AccountRange(ctx context.Context, blockNrOrHash rpc.B
 		} else {
 			var block *types.Block
 			if number == rpc.LatestBlockNumber {
-				block = api.eth.blockchain.CurrentBlock()
+				block = api.eth.Blockchain.CurrentBlock()
 			} else {
-				block = api.eth.blockchain.GetBlockByNumber(uint64(number))
+				block = api.eth.Blockchain.GetBlockByNumber(uint64(number))
 			}
 			if block == nil {
 				return state.IteratorDump{}, fmt.Errorf("block #%d not found", number)
@@ -406,7 +406,7 @@ func (api *PublicDebugAPI) AccountRange(ctx context.Context, blockNrOrHash rpc.B
 			}
 		}
 	} else if hash, ok := blockNrOrHash.Hash(); ok {
-		block := api.eth.blockchain.GetBlockByHash(hash)
+		block := api.eth.Blockchain.GetBlockByHash(hash)
 		if block == nil {
 			return state.IteratorDump{}, fmt.Errorf("block %s not found", hash.Hex())
 		}
@@ -440,7 +440,7 @@ type storageEntry struct {
 // StorageRangeAt returns the storage at the given block height and transaction index.
 func (api *PrivateDebugAPI) StorageRangeAt(ctx context.Context, blockHash common.Hash, txIndex int, contractAddress common.Address, keyStart hexutil.Bytes, maxResult int) (StorageRangeResult, error) {
 	// Retrieve the block
-	block := api.eth.blockchain.GetBlockByHash(blockHash)
+	block := api.eth.Blockchain.GetBlockByHash(blockHash)
 	if block == nil {
 		return StorageRangeResult{}, fmt.Errorf("block %#x not found", blockHash)
 	}
@@ -486,19 +486,19 @@ func storageRangeAt(st state.Trie, start []byte, maxResult int) (StorageRangeRes
 func (api *PrivateDebugAPI) GetModifiedAccountsByNumber(startNum uint64, endNum *uint64) ([]common.Address, error) {
 	var startBlock, endBlock *types.Block
 
-	startBlock = api.eth.blockchain.GetBlockByNumber(startNum)
+	startBlock = api.eth.Blockchain.GetBlockByNumber(startNum)
 	if startBlock == nil {
 		return nil, fmt.Errorf("start block %x not found", startNum)
 	}
 
 	if endNum == nil {
 		endBlock = startBlock
-		startBlock = api.eth.blockchain.GetBlockByHash(startBlock.ParentHash())
+		startBlock = api.eth.Blockchain.GetBlockByHash(startBlock.ParentHash())
 		if startBlock == nil {
 			return nil, fmt.Errorf("block %x has no parent", endBlock.Number())
 		}
 	} else {
-		endBlock = api.eth.blockchain.GetBlockByNumber(*endNum)
+		endBlock = api.eth.Blockchain.GetBlockByNumber(*endNum)
 		if endBlock == nil {
 			return nil, fmt.Errorf("end block %d not found", *endNum)
 		}
@@ -513,19 +513,19 @@ func (api *PrivateDebugAPI) GetModifiedAccountsByNumber(startNum uint64, endNum 
 // With one parameter, returns the list of accounts modified in the specified block.
 func (api *PrivateDebugAPI) GetModifiedAccountsByHash(startHash common.Hash, endHash *common.Hash) ([]common.Address, error) {
 	var startBlock, endBlock *types.Block
-	startBlock = api.eth.blockchain.GetBlockByHash(startHash)
+	startBlock = api.eth.Blockchain.GetBlockByHash(startHash)
 	if startBlock == nil {
 		return nil, fmt.Errorf("start block %x not found", startHash)
 	}
 
 	if endHash == nil {
 		endBlock = startBlock
-		startBlock = api.eth.blockchain.GetBlockByHash(startBlock.ParentHash())
+		startBlock = api.eth.Blockchain.GetBlockByHash(startBlock.ParentHash())
 		if startBlock == nil {
 			return nil, fmt.Errorf("block %x has no parent", endBlock.Number())
 		}
 	} else {
-		endBlock = api.eth.blockchain.GetBlockByHash(*endHash)
+		endBlock = api.eth.Blockchain.GetBlockByHash(*endHash)
 		if endBlock == nil {
 			return nil, fmt.Errorf("end block %x not found", *endHash)
 		}
@@ -571,15 +571,15 @@ func (s *PublicEthereumAPI) StorageRoot(ctx context.Context, addr common.Address
 		err       error
 	)
 
-	psm, err := s.e.blockchain.PrivateStateManager().ResolveForUserContext(ctx)
+	psm, err := s.e.Blockchain.PrivateStateManager().ResolveForUserContext(ctx)
 	if err != nil {
 		return common.Hash{}, err
 	}
 	if blockNr == nil || blockNr.Int64() == rpc.LatestBlockNumber.Int64() {
-		pub, priv, err = s.e.blockchain.StatePSI(psm.ID)
+		pub, priv, err = s.e.Blockchain.StatePSI(psm.ID)
 	} else {
-		if ch := s.e.blockchain.GetHeaderByNumber(uint64(blockNr.Int64())); ch != nil {
-			pub, priv, err = s.e.blockchain.StateAtPSI(ch.Root, psm.ID)
+		if ch := s.e.Blockchain.GetHeaderByNumber(uint64(blockNr.Int64())); ch != nil {
+			pub, priv, err = s.e.Blockchain.StateAtPSI(ch.Root, psm.ID)
 		} else {
 			return common.Hash{}, fmt.Errorf("invalid block number")
 		}
@@ -615,7 +615,7 @@ func (api *PublicDebugAPI) DumpAddress(ctx context.Context, address common.Addre
 // Taken from DumpBlock, as it was reused in DumpAddress.
 // Contains modifications from the original to return the private state db, as well as public.
 func (api *PublicDebugAPI) getStateDbsFromBlockNumber(ctx context.Context, blockNr rpc.BlockNumber) (*state.StateDB, *state.StateDB, error) {
-	psm, err := api.eth.blockchain.PrivateStateManager().ResolveForUserContext(ctx)
+	psm, err := api.eth.Blockchain.PrivateStateManager().ResolveForUserContext(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -629,9 +629,9 @@ func (api *PublicDebugAPI) getStateDbsFromBlockNumber(ctx context.Context, block
 
 	var block *types.Block
 	if blockNr == rpc.LatestBlockNumber {
-		block = api.eth.blockchain.CurrentBlock()
+		block = api.eth.Blockchain.CurrentBlock()
 	} else {
-		block = api.eth.blockchain.GetBlockByNumber(uint64(blockNr))
+		block = api.eth.Blockchain.GetBlockByNumber(uint64(blockNr))
 	}
 	if block == nil {
 		return nil, nil, fmt.Errorf("block #%d not found", blockNr)

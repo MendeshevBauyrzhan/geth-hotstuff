@@ -42,18 +42,18 @@ var (
 	errPeerNotRegistered = errors.New("peer not registered")
 
 	// errSnapWithoutEth is returned if a peer attempts to connect only on the
-	// snap protocol without advertizing the eth main protocol.
-	errSnapWithoutEth = errors.New("peer connected on snap without compatible eth support")
+	// snap protocol without advertizing the Eth main protocol.
+	errSnapWithoutEth = errors.New("peer connected on snap without compatible Eth support")
 )
 
 // peerSet represents the collection of active peers currently participating in
-// the `eth` protocol, with or without the `snap` extension.
+// the `Eth` protocol, with or without the `snap` extension.
 type peerSet struct {
-	peers     map[string]*ethPeer // Peers connected on the `eth` protocol
+	peers     map[string]*ethPeer // Peers connected on the `Eth` protocol
 	snapPeers int                 // Number of `snap` compatible peers for connection prioritization
 
-	snapWait map[string]chan *snap.Peer // Peers connected on `eth` waiting for their snap extension
-	snapPend map[string]*snap.Peer      // Peers connected on the `snap` protocol, but not yet on `eth`
+	snapWait map[string]chan *snap.Peer // Peers connected on `Eth` waiting for their snap extension
+	snapPend map[string]*snap.Peer      // Peers connected on the `snap` protocol, but not yet on `Eth`
 
 	lock   sync.RWMutex
 	closed bool
@@ -68,12 +68,12 @@ func newPeerSet() *peerSet {
 	}
 }
 
-// registerSnapExtension unblocks an already connected `eth` peer waiting for its
+// registerSnapExtension unblocks an already connected `Eth` peer waiting for its
 // `snap` extension, or if no such peer exists, tracks the extension for the time
-// being until the `eth` main protocol starts looking for it.
+// being until the `Eth` main protocol starts looking for it.
 func (ps *peerSet) registerSnapExtension(peer *snap.Peer) error {
-	// Reject the peer if it advertises `snap` without `eth` as `snap` is only a
-	// satellite protocol meaningful with the chain selection of `eth`
+	// Reject the peer if it advertises `snap` without `Eth` as `snap` is only a
+	// satellite protocol meaningful with the chain selection of `Eth`
 	if !peer.RunningCap(eth.ProtocolName, eth.ProtocolVersions) {
 		return errSnapWithoutEth
 	}
@@ -88,7 +88,7 @@ func (ps *peerSet) registerSnapExtension(peer *snap.Peer) error {
 	if _, ok := ps.snapPend[id]; ok {
 		return errPeerAlreadyRegistered // avoid connections with the same id as pending ones
 	}
-	// Inject the peer into an `eth` counterpart is available, otherwise save for later
+	// Inject the peer into an `Eth` counterpart is available, otherwise save for later
 	if wait, ok := ps.snapWait[id]; ok {
 		delete(ps.snapWait, id)
 		wait <- peer
@@ -132,7 +132,7 @@ func (ps *peerSet) waitSnapExtension(peer *eth.Peer) (*snap.Peer, error) {
 	return <-wait, nil
 }
 
-// registerPeer injects a new `eth` peer into the working set, or returns an error
+// registerPeer injects a new `Eth` peer into the working set, or returns an error
 // if the peer is already known.
 func (ps *peerSet) registerPeer(peer *eth.Peer, ext *snap.Peer) error {
 	// Start tracking the new peer
@@ -212,9 +212,9 @@ func (ps *peerSet) peersWithoutTransaction(hash common.Hash) []*ethPeer {
 	return list
 }
 
-// len returns if the current number of `eth` peers in the set. Since the `snap`
-// peers are tied to the existence of an `eth` connection, that will always be a
-// subset of `eth`.
+// len returns if the current number of `Eth` peers in the set. Since the `snap`
+// peers are tied to the existence of an `Eth` connection, that will always be a
+// subset of `Eth`.
 func (ps *peerSet) len() int {
 	ps.lock.RLock()
 	defer ps.lock.RUnlock()
@@ -276,7 +276,7 @@ func (ps *peerSet) UpdateTokenForRunningQPeers(token string) error {
 	return nil
 }
 
-// registerPeer injects a new `eth` peer into the working set, or returns an error
+// registerPeer injects a new `Eth` peer into the working set, or returns an error
 // if the peer is already known.
 func (ps *peerSet) registerQPeer(peer *qlight.Peer) error {
 	// Start tracking the new peer

@@ -321,7 +321,6 @@ type MaxCodeConfigStruct struct {
 // RawValidator описывает JSON структуру информации о валидаторе.
 // Валидатор имеет Ethereum адрес и привязанный к нему публичный ключ BLS.
 type RawValidator struct {
-	Address   string `json:"address"`
 	BLSPubKey string `json:"blsPubKey"` // в JSON обычно camelCase
 }
 
@@ -393,7 +392,7 @@ type ChainConfig struct {
 	EnableGasPriceBlock      *big.Int              `json:"enableGasPriceBlock,omitempty"`    // Switch block to enable usage of gas price
 
 	// End of Quorum specific configs
-	MHotStuff *MHotStuffConfig `json:"mhotStuff,omitempty"` // MHotStuff
+	MHotStuff *MHotStuffConfig `json:"mhotstuff,omitempty"` // MHotStuff
 }
 
 // EthashConfig is the consensus engine configs for proof-of-work based sealing.
@@ -503,6 +502,9 @@ func (c *ChainConfig) String() string {
 		engine = c.Clique
 	case c.Istanbul != nil:
 		engine = c.Istanbul
+		// MHotStuff
+	case c.MHotStuff != nil:
+		engine = c.MHotStuff
 	default:
 		engine = "unknown"
 	}

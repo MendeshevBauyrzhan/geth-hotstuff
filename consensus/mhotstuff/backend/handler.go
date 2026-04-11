@@ -5,12 +5,9 @@ import (
 	"github.com/ethereum/go-ethereum/consensus"
 	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
-	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/p2p"
 	lru "github.com/hashicorp/golang-lru"
 )
-
-// hotStuffMsgCode код сообщения протокола HotStuff.
 
 // decode декодирует полученное P2P сообщение.
 func (sb *HotStuffBackend) decode(msg p2p.Msg) ([]byte, common.Hash, error) {
@@ -27,7 +24,6 @@ func (sb *HotStuffBackend) decode(msg p2p.Msg) ([]byte, common.Hash, error) {
 
 // HandleMsg реализует consensus.Handler.
 func (sb *HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (bool, error) {
-	// если код сообщения соответствует протоколу HotStuff.
 	if msg.Code == hotcommon.HotStuffMsgCode {
 		// декодируем сообщение
 		data, hash, err := sb.decode(msg)
@@ -50,7 +46,7 @@ func (sb *HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (bool, er
 		// добавляем сообщение
 		m.Add(hash, true)
 
-		// если полученное сообщение нам уже известноSSS
+		// если полученное сообщение нам уже известно
 		if _, ok := sb.knownMessages.Get(hash); ok {
 			return true, nil
 		}
@@ -58,13 +54,14 @@ func (sb *HotStuffBackend) HandleMsg(addr common.Address, msg p2p.Msg) (bool, er
 		sb.knownMessages.Add(hash, true)
 
 		// клиент отправляет событие сообщения
-		go sb.HotStuffEventMux.Post(hottypes.MessageEvent{
-			Code:    uint8(msg.Code),
-			Payload: data,
-		})
+		go func() {
+			err = sb.HotStuffEventMux.Post(data)
+			if err != nil {
+				sb.Logger.Debug("HandleMsg failed posting event:", "err", err)
+			}
+		}()
 		return true, nil
 	}
-
 	return false, nil
 }
 

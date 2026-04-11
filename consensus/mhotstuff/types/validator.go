@@ -39,7 +39,7 @@ func (vals *ValidatorList) CalcProposer(round uint64) uint64 {
 	n := len(vals.IndexToVal)
 	// если список валидаторов пуст
 	if n == 0 {
-		return -1
+		return 0
 	}
 	return round % uint64(n)
 }

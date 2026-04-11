@@ -47,7 +47,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 	)
 	// Check the live database first if we have the state fully available, use that.
 	if checkLive {
-		statedb, privateStateDB, err = eth.blockchain.StateAt(block.Root())
+		statedb, privateStateDB, err = eth.Blockchain.StateAt(block.Root())
 		if err == nil {
 			return
 		}
@@ -55,7 +55,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 	if base != nil {
 		// The optional base statedb is given, mark the start point as parent block
 		statedb, database, report = base, base.Database(), false
-		current = eth.blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
+		current = eth.Blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	} else {
 		// Otherwise try to reexec blocks until we find a state or reach our limit
 		current = block
@@ -71,7 +71,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 			statedb, err = state.New(current.Root(), database, nil)
 			if err == nil {
 				// Quorum
-				_, privateStateDB, err = eth.blockchain.StateAt(current.Root())
+				_, privateStateDB, err = eth.Blockchain.StateAt(current.Root())
 				if err == nil {
 					return statedb, privateStateDB, nil
 				}
@@ -83,7 +83,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 			if current.NumberU64() == 0 {
 				return nil, nil, errors.New("genesis state is missing")
 			}
-			parent := eth.blockchain.GetBlock(current.ParentHash(), current.NumberU64()-1)
+			parent := eth.Blockchain.GetBlock(current.ParentHash(), current.NumberU64()-1)
 			if parent == nil {
 				return nil, nil, fmt.Errorf("missing block %v %d", current.ParentHash(), current.NumberU64()-1)
 			}
@@ -92,7 +92,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 			statedb, err = state.New(current.Root(), database, nil)
 			if err == nil {
 				// Quorum
-				_, privateStateDB, err = eth.blockchain.StateAt(current.Root())
+				_, privateStateDB, err = eth.Blockchain.StateAt(current.Root())
 				if err == nil {
 					break
 				}
@@ -122,16 +122,16 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 		}
 		// Retrieve the next block to regenerate and process it
 		next := current.NumberU64() + 1
-		if current = eth.blockchain.GetBlockByNumber(next); current == nil {
+		if current = eth.Blockchain.GetBlockByNumber(next); current == nil {
 			return nil, nil, fmt.Errorf("block #%d not found", next)
 		}
-		_, _, _, _, err = eth.blockchain.Processor().Process(current, statedb, privateStateDB, vm.Config{})
+		_, _, _, _, err = eth.Blockchain.Processor().Process(current, statedb, privateStateDB, vm.Config{})
 		if err != nil {
 			return nil, nil, fmt.Errorf("processing block %d failed: %v", current.NumberU64(), err)
 		}
 		var root common.Hash
 		// Finalize the state so any modifications are written to the trie
-		root, err = statedb.Commit(eth.blockchain.Config().IsEIP158(current.Number()))
+		root, err = statedb.Commit(eth.Blockchain.Config().IsEIP158(current.Number()))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -141,7 +141,7 @@ func (eth *Ethereum) stateAtBlock(block *types.Block, reexec uint64, base *state
 		}
 
 		// Quorum
-		err = privateStateDB.Commit(eth.blockchain.Config().IsEIP158(block.Number()), block)
+		err = privateStateDB.Commit(eth.Blockchain.Config().IsEIP158(block.Number()), block)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -170,7 +170,7 @@ func (eth *Ethereum) stateAtTransaction(ctx context.Context, block *types.Block,
 		return nil, vm.BlockContext{}, nil, nil, nil, errors.New("no transaction in genesis")
 	}
 	// Create the parent state database
-	parent := eth.blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
+	parent := eth.Blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	if parent == nil {
 		return nil, vm.BlockContext{}, nil, nil, nil, fmt.Errorf("parent %#x not found", block.ParentHash())
 	}
@@ -179,7 +179,7 @@ func (eth *Ethereum) stateAtTransaction(ctx context.Context, block *types.Block,
 	if err != nil {
 		return nil, vm.BlockContext{}, nil, nil, nil, err
 	}
-	psm, err := eth.blockchain.PrivateStateManager().ResolveForUserContext(ctx)
+	psm, err := eth.Blockchain.PrivateStateManager().ResolveForUserContext(ctx)
 	if err != nil {
 		return nil, vm.BlockContext{}, nil, nil, nil, err
 	}
@@ -192,24 +192,24 @@ func (eth *Ethereum) stateAtTransaction(ctx context.Context, block *types.Block,
 		return nil, vm.BlockContext{}, statedb, privateStateDb, privateStateRepo, nil
 	}
 	// Recompute transactions up to the target index.
-	signer := types.MakeSigner(eth.blockchain.Config(), block.Number())
+	signer := types.MakeSigner(eth.Blockchain.Config(), block.Number())
 	for idx, tx := range block.Transactions() {
 		// Quorum
-		privateStateDbToUse := core.PrivateStateDBForTxn(eth.blockchain.Config().IsQuorum, tx, statedb, privateStateDb)
+		privateStateDbToUse := core.PrivateStateDBForTxn(eth.Blockchain.Config().IsQuorum, tx, statedb, privateStateDb)
 		// End Quorum
 		// Assemble the transaction call message and return if the requested offset
 		msg, _ := tx.AsMessage(signer)
 		msg = eth.clearMessageDataIfNonParty(msg, psm) // Quorum
 		txContext := core.NewEVMTxContext(msg)
-		context := core.NewEVMBlockContext(block.Header(), eth.blockchain, nil)
+		context := core.NewEVMBlockContext(block.Header(), eth.Blockchain, nil)
 		if idx == txIndex {
 			return msg, context, statedb, privateStateDb, privateStateRepo, nil
 		}
 		// Not yet the searched for transaction, execute on top of the current state
-		vmenv := vm.NewEVM(context, txContext, statedb, privateStateDbToUse, eth.blockchain.Config(), vm.Config{})
+		vmenv := vm.NewEVM(context, txContext, statedb, privateStateDbToUse, eth.Blockchain.Config(), vm.Config{})
 		vmenv.SetCurrentTX(tx)
 		vmenv.InnerApply = func(innerTx *types.Transaction) error {
-			return applyInnerTransaction(eth.blockchain, statedb, privateStateDbToUse, block.Header(), tx, vm.Config{}, privateStateRepo.IsMPS(), privateStateRepo, vmenv, innerTx, idx)
+			return applyInnerTransaction(eth.Blockchain, statedb, privateStateDbToUse, block.Header(), tx, vm.Config{}, privateStateRepo.IsMPS(), privateStateRepo, vmenv, innerTx, idx)
 		}
 		if _, err := core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas())); err != nil {
 			return nil, vm.BlockContext{}, nil, nil, nil, fmt.Errorf("transaction %#x failed: %v", tx.Hash(), err)

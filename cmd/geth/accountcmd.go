@@ -112,6 +112,8 @@ Print a short summary of all accounts`,
 					utils.KeyStoreDirFlag,
 					utils.PasswordFileFlag,
 					utils.LightKDFFlag,
+					// флаг MHotStuff для генерации BLS ключа
+					utils.MHotStuffFlag,
 				},
 				Description: `
     geth account new
@@ -265,6 +267,27 @@ func ambiguousAddrRecovery(ks *keystore.KeyStore, err *keystore.AmbiguousAddrErr
 
 // accountCreate creates a new account into the keystore defined by the CLI flags.
 func accountCreate(ctx *cli.Context) error {
+	// MHotStuff
+	// создание BLS ключа
+	// если выбран алгоритм hotstuff
+	if ctx.GlobalBool("mhotstuff") {
+		// формируем путь к хранилищу BLS ключей
+		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "geth", "blskeystore")
+		fmt.Printf("Generating BLS key in path: %s\n", blskeydir)
+		// создаем хранилище ключей
+		blskeystore := hotcrypto.NewBLSKeyStore(blskeydir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
+		fmt.Printf("Created BLS keystore successfully!\n")
+		// пароль храниться в переменных окружения
+		blspassword := os.Getenv("BLS_PASSWORD")
+		fmt.Printf("Got password from BLS keystore: %s\n", blspassword)
+		// генерируем новый ключ и сохраняем
+		if err := blskeystore.GenerateKey(blspassword); err != nil {
+			return err
+		}
+		fmt.Printf("Created BLS key successfully!\n")
+	}
+	// MHotStuff
+	
 	cfg := gethConfig{Node: defaultNodeConfig()}
 	// Load config file.
 	if file := ctx.GlobalString(configFileFlag.Name); file != "" {
@@ -293,23 +316,6 @@ func accountCreate(ctx *cli.Context) error {
 	fmt.Printf("- You must NEVER share the secret key with anyone! The key controls access to your funds!\n")
 	fmt.Printf("- You must BACKUP your key file! Without the key, it's impossible to access account funds!\n")
 	fmt.Printf("- You must REMEMBER your password! Without the password, it's impossible to decrypt the key!\n\n")
-
-	// MHotStuff
-	// создание BLS ключа
-	// если выбран алгоритм hotstuff
-	if ctx.GlobalBool("mhotstuff") {
-		// формируем путь к хранилищу BLS ключей
-		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "geth", "blskeystore")
-		// создаем хранилище ключей
-		blskeystore := hotcrypto.NewBLSKeyStore(blskeydir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
-		// пароль храниться в переменных окружения
-		blspassword := os.Getenv("BLS_PASSWORD")
-		// генерируем новый ключ и сохраняем
-		if err := blskeystore.GenerateKey(blspassword); err != nil {
-			return err
-		}
-	}
-	// MHotStuff
 
 	return nil
 }

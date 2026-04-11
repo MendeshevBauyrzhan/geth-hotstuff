@@ -215,6 +215,7 @@ var (
 		utils.QuorumLightTLSCACertsFlag,
 		utils.QuorumLightTLSClientAuthFlag,
 		utils.QuorumLightTLSCipherSuitesFlag,
+		utils.MHotStuffFlag,
 		// End-Quorum
 	}
 
@@ -384,10 +385,16 @@ func geth(ctx *cli.Context) error {
 	defer stack.Close()
 
 	// MHotStuff
+	var hotStuffBackend *hotbackend.HotStuffBackend
 	if ctx.GlobalBool("mhotstuff") {
-		hotStuffBackend := hotbackend.NewHotStuffBackend(stack, backend)
+		var err error
+		hotStuffBackend, err = hotbackend.NewHotStuffBackend(stack, backend)
+		if err != nil {
+			return err
+		}
+		hotStuffBackend.HandOverPeers(stack)
 		hotStuffPacemaker := hotpacemaker.NewHotStuffPacemaker(hotStuffBackend)
-		err := hotStuffPacemaker.Start()
+		err = hotStuffPacemaker.Start()
 		defer hotStuffPacemaker.Stop()
 		if err != nil {
 			return err
@@ -396,6 +403,7 @@ func geth(ctx *cli.Context) error {
 	// MHotStuff
 
 	startNode(ctx, stack, backend)
+
 	stack.Wait()
 	return nil
 }

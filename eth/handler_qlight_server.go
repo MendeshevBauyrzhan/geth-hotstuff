@@ -38,7 +38,7 @@ func (h *qlightServerHandler) RunQPeer(peer *qlightproto.Peer, hand qlightproto.
 	return (*handler)(h).runQLightServerPeer(peer, hand)
 }
 
-// PeerInfo retrieves all known `eth` information about a peer.
+// PeerInfo retrieves all known `Eth` information about a peer.
 func (h *qlightServerHandler) PeerInfo(id enode.ID) interface{} {
 	if p := h.peers.peer(id.String()); p != nil {
 		return p.info()
@@ -75,7 +75,7 @@ func newQLightServerHandler(config *handlerConfig) (*handler, error) {
 	return h, nil
 }
 
-// runEthPeer registers an eth peer into the joint eth/snap peerset, adds it to
+// runEthPeer registers an Eth peer into the joint Eth/snap peerset, adds it to
 // various subsistems and starts handling messages.
 func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightproto.Handler) error {
 	h.peerWG.Add(1)
@@ -94,7 +94,7 @@ func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightprot
 		peer.Log().Debug("Ethereum handshake failed", "err", err)
 
 		// Quorum
-		// When the Handshake() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Handshake() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 		return err
@@ -106,7 +106,7 @@ func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightprot
 		log.Info("QLight handshake failed", "err", err)
 
 		// Quorum
-		// When the Handshake() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Handshake() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 		return err
@@ -119,7 +119,7 @@ func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightprot
 		peer.Log().Debug("QLight server connected to a server peer. Disconnecting.")
 
 		// Quorum
-		// When the Handshake() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Handshake() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 		return fmt.Errorf("connected to a server peer")
@@ -144,7 +144,7 @@ func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightprot
 		peer.Log().Error("Ethereum peer registration failed", "err", err)
 
 		// Quorum
-		// When the Register() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Register() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 
@@ -165,7 +165,7 @@ func (h *handler) runQLightServerPeer(peer *qlightproto.Peer, handler qlightprot
 	// after this will be sent via broadcasts.
 	h.syncTransactions(peer.EthPeer)
 
-	// Quorum notify other subprotocols that the eth peer is ready, and has been added to the peerset.
+	// Quorum notify other subprotocols that the Eth peer is ready, and has been added to the peerset.
 	p.EthPeerRegistered <- struct{}{}
 	// Quorum
 
@@ -263,7 +263,7 @@ func (h *handler) removeQLightServerPeer(id string) {
 		logger.Error("Ethereum peer removal failed", "err", errPeerNotRegistered)
 		return
 	}
-	// Remove the `eth` peer if it exists
+	// Remove the `Eth` peer if it exists
 	logger.Debug("Removing QLight server peer", "snap", peer.snapExt != nil)
 
 	if err := h.peers.unregisterPeer(id); err != nil {
@@ -300,7 +300,7 @@ func (h *qlightServerHandler) QHandle(peer *qlightproto.Peer, packet eth.Packet)
 	case *eth.GetBlockBodiesPacket:
 		return h.handleGetBlockBodies(packet, peer)
 	default:
-		return fmt.Errorf("unexpected eth packet type: %T", packet)
+		return fmt.Errorf("unexpected Eth packet type: %T", packet)
 	}
 }
 

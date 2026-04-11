@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"math/big"
 	"os"
@@ -19,7 +20,6 @@ import (
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
-	"github.com/ethereum/go-ethereum/eth"
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/internal/ethapi"
 	"github.com/ethereum/go-ethereum/log"
@@ -48,8 +48,9 @@ type HotStuffBackend struct {
 	// распространитель сообщений
 	broadcaster consensus.Broadcaster
 
-	BlockChain *core.BlockChain
-	TxPool     *core.TxPool
+	BlockChain  *core.BlockChain
+	TxPool      *core.TxPool
+	GenesisHash common.Hash
 
 	// минимальный таймаут
 	MinTimeout time.Duration
@@ -68,53 +69,37 @@ type HotStuffBackend struct {
 }
 
 // NewHotStuffBackend инициализирует
-func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBackend {
+func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) (*HotStuffBackend, error) {
 	logger := log.New("module", "backend")
 	logger.Info("Initializing hotstuff backend")
 
-	// получаем блок-чейн и пул транзакций через рефлексию
-	ethbackend := ethapi.(*eth.EthAPIBackend)
-	blockchainObj, err := getPrivateField(ethbackend, "blockchain")
-	if err != nil {
-		return nil
-	}
-	blockchain, ok := blockchainObj.(*core.BlockChain)
-	if !ok {
-		return nil
-	}
-	// достаём txpool
-	txpoolObj, err := getPrivateField(ethbackend, "txpool")
-	if err != nil {
-		return nil
-	}
-	txpool, ok := txpoolObj.(*core.TxPool)
-	if !ok {
-		return nil
-	}
+	backend := ethapi.Engine().(*HotStuffBackend)
 
-	// получаем ранее созданный бэкенд
-	backend, ok := blockchain.Engine().(*HotStuffBackend)
-	if !ok {
-		logger.Crit("Invalid HotStuff Engine!")
-		return nil
+	// извлекаем blockchain, txpool
+	blockchain, txpool, err := GetEthComponents(ethapi)
+	if err != nil {
+		return nil, err
 	}
+	backend.BlockChain = blockchain.(*core.BlockChain)
+	backend.TxPool = txpool.(*core.TxPool)
 
-	backend.knownMessages = new(lru.ARCCache)
-	backend.sentMessages = new(lru.ARCCache)
+	backend.knownMessages, _ = lru.NewARC(inmemoryMessages)
+	backend.sentMessages, _ = lru.NewARC(inmemoryMessages)
 	backend.HotStuffEventMux = new(event.TypeMux)
-
-	backend.BlockChain = blockchain
-	backend.TxPool = txpool
 
 	// чтение генезис блока
 	genesisBlock, err := ethapi.BlockByNumber(nil, 0)
 	if err != nil {
 		logger.Crit("Failed to get genesis block", "err", err)
-		return nil
+		return nil, err
 	}
 
 	// получение конфигурации цепочки
 	config := ethapi.ChainConfig().MHotStuff
+	if config == nil {
+		logger.Error("Failed to get config for hotstuff backend")
+		return nil, fmt.Errorf("failed to get mhotstuff chain config")
+	}
 	backend.GasLimit = genesisBlock.GasLimit()
 	backend.MinTimeout = time.Duration(config.MinTimeout) * time.Millisecond
 	backend.MaxTimeout = time.Duration(config.MaxTimeout) * time.Millisecond
@@ -127,11 +112,19 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 		pk, err := hotcrypto.DerivePublicKeyFromString(rawval.BLSPubKey)
 		if err != nil {
 			log.Crit("Failed to derive public key from validator", "err", err)
-			return nil
+			return nil, err
 		}
 		val := hottypes.Validator{PublicKey: pk}
 		backend.Validators.IndexToVal[uint64(i)] = val
-		backend.Validators.ValToAddress[val] = common.HexToAddress(rawval.Address)
+	}
+
+	// вывод списка валидаторов (DEBUG):
+	fmt.Println("Извлеченный список валидаторов: ")
+	for index, val := range backend.Validators.IndexToVal {
+		address := backend.Validators.ValToAddress[val]
+		_pk, _ := val.Compress()
+		pk := hex.EncodeToString(_pk)
+		fmt.Printf("%d: %s | %s\n", index, "0x"+pk, address.String())
 	}
 
 	// извлечение BLS приватного ключа
@@ -142,49 +135,120 @@ func NewHotStuffBackend(stack *node.Node, ethapi ethapi.Backend) *HotStuffBacken
 	_sk, _pk, err := keyStore.LoadKey(password)
 	if err != nil {
 		logger.Crit("Failed to load key", "err", err)
-		return nil
+		return nil, err
 	}
 	// записываем секретный ключ
+	backend.SecretKey = new(hotcrypto.SecretKey)
 	backend.SecretKey.Sk = _sk
 
 	// находим собственный индекс в списке валидаторов
-	backend.Self = -1 // невалидный индекс
+	isFound := false
 	for key, value := range backend.Validators.IndexToVal {
 		compressedValue, _ := value.PublicKey.Compress()
 		if bytes.Equal(compressedValue, _pk.Compress()) {
 			backend.Self = key
+			isFound = true
 			break
 		}
 	}
 	// если нашего публичного ключа нет в списке валидаторов
-	if backend.Self == -1 {
+	if !isFound {
 		logger.Crit("Failed to find self", "err", err)
-		return nil
+		return nil, err
+	}
+	fmt.Println("I am", backend.Self)
+
+	// проверяем что можно подписать и верифицировать сообщение:
+	bls := hotcrypto.BLS{}
+	msg := &hottypes.Message{
+		Dom: hotcrypto.DomainPropose,
+	}
+	sig, _ := bls.Sign(msg, backend.SecretKey)
+	ok, err := bls.Verify(msg, sig, &backend.Validators.GetByIndex(uint64(backend.Self)).PublicKey)
+	if err != nil || !ok {
+		logger.Debug("Failed to verify signature", "err", err)
+	} else {
+		logger.Debug("Sk and Pk is valid!")
 	}
 
+	backend.GenesisHash = genesisBlock.Hash()
+
 	// открытие QCStorage
-	backend.QCStorage = db.NewQCStorage(stack.Config().DataDir, genesisBlock.Hash())
+	backend.QCStorage, err = db.NewQCStorage(stack.Config().DataDir, backend.GenesisHash, backend.F())
+	if err != nil {
+		logger.Crit("Failed to create QC storage", "err", err)
+		return nil, err
+	}
 	backend.QCStorage.TwoFPlusOne = backend.F()
+
+	logger.Debug("Network F: ", backend.F())
 
 	// создаем логгер
 	backend.Logger = log.New("module", "hotstuff", "index", backend.Self)
+	backend.Logger.Info("Initialized hotstuff backend successfully")
 
-	return backend
+	return backend, nil
 }
 
-func getPrivateField(obj interface{}, fieldName string) (interface{}, error) {
-	val := reflect.ValueOf(obj)
-	// Разыменовываем указатель если нужно
-	if val.Kind() == reflect.Ptr {
-		val = val.Elem()
+func (hp *HotStuffBackend) HandOverPeers(stack *node.Node) {
+	addrs, _ := getAddressesFromStaticNodes(stack.Config().DataDir)
+	fmt.Println(addrs)
+	for i, val := range hp.Validators.IndexToVal {
+		hp.Validators.ValToAddress[val] = addrs[i]
 	}
-	// Получаем поле по имени
-	field := val.FieldByName(fieldName)
-	if !field.IsValid() {
-		return nil, fmt.Errorf("field not found: " + fieldName)
+}
+
+// GetEthComponents извлекает blockchain и txPool из ethapi.Backend
+func GetEthComponents(backend ethapi.Backend) (blockchain interface{}, txPool interface{}, err error) {
+	// получаем значение backend
+	backendVal := reflect.ValueOf(backend)
+
+	// разыменовываем указатель
+	if backendVal.Kind() == reflect.Ptr {
+		if backendVal.IsNil() {
+			return nil, nil, fmt.Errorf("backend is nil")
+		}
+		backendVal = backendVal.Elem()
 	}
-	// Даже для неэкспортируемых полей можем получить значение
-	return field.Interface(), nil
+
+	// проверяем, что это структура
+	if backendVal.Kind() != reflect.Struct {
+		return nil, nil, fmt.Errorf("expected struct, got %v", backendVal.Kind())
+	}
+
+	// ищем поле "eth" в EthAPIBackend
+	ethField := backendVal.FieldByName("Eth")
+	if !ethField.IsValid() {
+		return nil, nil, fmt.Errorf("field 'eth' not found in EthAPIBackend")
+	}
+
+	// разыменовываем указатель на Ethereum
+	if ethField.Kind() == reflect.Ptr {
+		if ethField.IsNil() {
+			return nil, nil, fmt.Errorf("eth field is nil")
+		}
+		ethField = ethField.Elem()
+	}
+
+	// проверяем, что ethField - структура
+	if ethField.Kind() != reflect.Struct {
+		return nil, nil, fmt.Errorf("eth is not a struct, got %v", ethField.Kind())
+	}
+
+	// ищем поле "blockchain" внутри eth
+	blockchainField := ethField.FieldByName("Blockchain")
+	if !blockchainField.IsValid() {
+		return nil, nil, fmt.Errorf("field 'blockchain' not found in Ethereum")
+	}
+
+	// ищем поле "txPool" внутри eth
+	txPoolField := ethField.FieldByName("Txpool")
+	if !txPoolField.IsValid() {
+		return nil, nil, fmt.Errorf("field 'txPool' not found in Ethereum")
+	}
+
+	// возвращаем значения
+	return blockchainField.Interface(), txPoolField.Interface(), nil
 }
 
 // F возвращает максимально допустимое количество византийских отказов в сети.
@@ -232,7 +296,14 @@ func (sb *HotStuffBackend) Gossip(vals *hottypes.ValidatorList, payload []byte) 
 			m.Add(hash, true)
 			sb.knownMessages.Add(addr, m)
 			// непосредственная отправка сообщения
-			go p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+			go func(addr common.Address, p consensus.Peer) {
+				err := p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+				if err != nil {
+					sb.Logger.Debug("FAIL: Gossip to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
+				} else {
+					sb.Logger.Debug("SUCCESS:Gossip to ", "addr", addr.String(), "msg", hex.EncodeToString(payload))
+				}
+			}(addr, p)
 		}
 	}
 	return nil
@@ -243,11 +314,12 @@ func (sb *HotStuffBackend) Broadcast(vals *hottypes.ValidatorList, payload []byt
 	// отправка сообщения остальным валидаторам
 	sb.Gossip(vals, payload)
 	// отправка самому себе
-	msg := hottypes.MessageEvent{
-		Code:    hotcommon.HotStuffMsgCode,
-		Payload: payload,
-	}
-	go sb.HotStuffEventMux.Post(msg)
+	go func() {
+		err := sb.HotStuffEventMux.Post(payload)
+		if err != nil {
+			sb.Logger.Debug("FAIL:to broadcast msg myself", "err", err, "msg", hex.EncodeToString(payload))
+		}
+	}()
 	return nil
 }
 
@@ -268,7 +340,7 @@ func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) err
 		ps := sb.broadcaster.FindPeers(targets)
 		p, ok := ps[addr]
 		if !ok {
-			return fmt.Errorf("peer %v not found", addr)
+			return fmt.Errorf("peer %v not found", addr.String())
 		}
 		// извлекаем сообщения известные для этого пира
 		addrMsgs, ok := sb.knownMessages.Get(addr)
@@ -290,25 +362,28 @@ func (sb *HotStuffBackend) SendPeer(val *hottypes.Validator, payload []byte) err
 		m.Add(hash, true)
 		sb.knownMessages.Add(addr, m)
 		// непосредственная отправка сообщения
-		go p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+		go func(addr common.Address, p consensus.Peer) {
+			err := p.SendConsensus(hotcommon.HotStuffMsgCode, payload)
+			if err != nil {
+				sb.Logger.Debug("FAIL: Send to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
+			} else {
+				sb.Logger.Debug("SUCCESS: Send to ", "addr", addr.String(), "msg", hex.EncodeToString(payload), "err", err)
+			}
+		}(addr, p)
 	}
 	return nil
 }
 
 // Commit выполняет финализацию блока и вставку его в блок-чейн.
-func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal, parentHash common.Hash, height uint64) error {
+func (sb *HotStuffBackend) Commit(proposal hottypes.Proposal) error {
 	// извлекаем блок из Proposal
 	block := proposal.(*types.Block)
-	header := block.Header()
-	// устанавливаем высоту вставки
-	header.Number = new(big.Int).SetUint64(height)
-	header.ParentHash = parentHash
 	// выполняем вставку
 	if _, err := sb.BlockChain.InsertChain([]*types.Block{block}); err != nil {
-		log.Crit("Failed to insert block!", "err", err)
+		sb.Logger.Crit("Failed to insert block!", "err", err)
 		return err
 	}
-	log.Info("Inserted block", "hash", block.Hash(), "parentHash", block.ParentHash(), "height", block.NumberU64())
+	sb.Logger.Info("Inserted block", "hash", block.Hash(), "parentHash", block.ParentHash(), "height", block.NumberU64())
 	return nil
 }
 
@@ -317,7 +392,7 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
 	// декларируем тип для проверки
 	block, ok := proposal.(*types.Block)
 	if !ok {
-		sb.Logger.Error("HotStuff: invalid block proposal", "proposal", proposal)
+		sb.Logger.Error("Verify: can not get block from typee assertion:")
 		return hotcommon.ErrInvalidProposal
 	}
 
@@ -357,17 +432,21 @@ func (sb *HotStuffBackend) Verify(proposal hottypes.Proposal) error {
 		return hotcommon.ErrInvalidDifficulty
 	}
 
+	sb.Logger.Debug("Verify:Correct block", "hash", block.Hash(), "height", block.NumberU64(), "parentHash", block.ParentHash())
+
 	return nil
 }
 
 // LastProposal возвращает последний блок в блок-чейне.
 func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
 	// возвращаем блок только с заголовком, так как содержимое для консенсуса не нужно
-	return types.NewBlock(sb.BlockChain.CurrentHeader(), nil, nil, nil, nil)
+	return sb.BlockChain.CurrentBlock()
 }
 
 // BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
-func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Proposal, error) {
+func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash, number *big.Int) (hottypes.Proposal, error) {
+	sb.Logger.Debug("BuildProposal: starting block building...", parentHash)
+
 	// извлекаем последний блок
 	parent := sb.LastProposal().(*types.Block)
 
@@ -379,6 +458,8 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Propo
 		Coinbase:   common.Address{},
 		Nonce:      hotcommon.EmptyBlockNonce,
 		MixDigest:  hotcommon.HotStuffDigest,
+		Difficulty: hotcommon.DefaultDifficulty,
+		Number:     number,
 	}
 
 	// копия состояния последнего блока
@@ -440,6 +521,8 @@ func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash) (hottypes.Propo
 		trie.NewStackTrie(nil),
 	)
 
+	sb.Logger.Debug("BuildBlock: successfully built block", "hash", block.Hash(), "parentHash", block.ParentHash())
+
 	return block, nil
 }
 
@@ -469,10 +552,13 @@ func (sb *HotStuffBackend) ExecuteBlock(parentState *state.StateDB, block *types
 			false,
 		)
 		if err != nil {
-			// Любая ошибка = double spend или invalid tx
+			sb.Logger.Debug("ExecuteBlock: cannot apply transaction", "hash", block.Hash(), "parentHash", block.ParentHash(), "err", err)
 			return nil
 		}
 	}
+
+	sb.Logger.Debug("ExecuteBlock: successfully executed block", "hash", block.Hash(), "parentHash", block.ParentHash())
+
 	// возвращаем новое состояние
 	return newState
 }

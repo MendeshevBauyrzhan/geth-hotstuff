@@ -2,23 +2,22 @@ package pacemaker
 
 import (
 	"context"
+	"fmt"
 
 	hotcommon "github.com/ethereum/go-ethereum/consensus/mhotstuff/common"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/db"
-	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/log"
 )
 
 // Start начало работы Pacemaker.
 func (hp *HotStuffPacemaker) Start() error {
 	// подписка
-	hp.msgevent = hp.HotStuffEventMux.Subscribe(hottypes.MessageEvent{})
+	hp.msgevent = hp.HotStuffEventMux.Subscribe([]byte{})
 
 	// слоты фаз
-	hp.setCommitSlot(hp.QCStorage.GetPhaseSlot(db.CommitQCExtraViewKey))
-	hp.setPrepareSlot(hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey))
-	hp.setPrecommitSlot(hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey))
+	hp.setCommitSlot(hp.QCStorage.GetPhaseSlot(db.CommitViewKey))
+	hp.setPrepareSlot(hp.QCStorage.GetPhaseSlot(db.PrepareViewKey))
+	hp.setPrecommitSlot(hp.QCStorage.GetPhaseSlot(db.PrecommitViewKey))
 	hp.setCurrentView(hp.prepareSlot.UsedViewNumber)
 
 	// проверка того что блок указанный в commitSlot был вставлен в блок-чейн
@@ -26,14 +25,17 @@ func (hp *HotStuffPacemaker) Start() error {
 	lastProposal := hp.LastProposal()
 	// если блок не соответствует по высоте или хэшу
 	if lastProposal.Number().Uint64() != hp.commitSlot.Height || lastProposal.Hash() != hp.commitSlot.BlockHash {
-		hp.Logger.Crit("Invalid Chain!")
+		fmt.Println(lastProposal.Number().Uint64())
+		fmt.Println(hp.commitSlot.Height)
+		fmt.Println(lastProposal.Hash())
+		fmt.Println(hp.commitSlot.BlockHash)
 		return hotcommon.ErrInvalidChain
 	}
 
 	// получение копии StateDB для быстрой проверки двойных трат и валидности транзакций
 	lastBlock := lastProposal.(*types.Block)
-	precommitBlock := hp.QCStorage.GetPhaseSlot(db.PrecommitQCViewKey).Proposal.(*types.Block)
-	prepareBlock := hp.QCStorage.GetPhaseSlot(db.PrepareQCViewKey).Proposal.(*types.Block)
+	precommitBlock := hp.BlockChain.GetBlockByNumber(hp.precommitSlot.Height)
+	prepareBlock := hp.BlockChain.GetBlockByNumber(hp.prepareSlot.Height)
 	// последнее состояние
 	lastState, _, _ := hp.BlockChain.StateAt(lastBlock.Root())
 	// состояние на PRE-COMMIT
@@ -41,12 +43,8 @@ func (hp *HotStuffPacemaker) Start() error {
 	// состояние на PREPARE
 	hp.prepareState = hp.ExecuteBlock(hp.precommitState, prepareBlock)
 
-	// адаптивный reuseWindow
-	if len(hp.Validators.IndexToVal) <= 7 {
-		hp.reuseWindow = 3
-	} else {
-		hp.reuseWindow = 5
-	}
+	// установка курсора QCStorage
+	hp.setReadState(hp.prepareSlot.UsedViewNumber, false)
 
 	hp.wg.Add(2)
 	// создание контекста, добавление задач в группу ожидания
@@ -78,7 +76,7 @@ func (hp *HotStuffPacemaker) Stop() error {
 
 	err := hp.QCStorage.Close()
 	if err != nil {
-		log.Warn("Cannot close QC storage", err)
+		hp.Logger.Warn("Cannot close QC storage", err)
 		return err
 	}
 

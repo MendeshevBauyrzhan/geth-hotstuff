@@ -1,6 +1,7 @@
 package pacemaker
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
@@ -24,7 +25,7 @@ func (hp *HotStuffPacemaker) handleEvents() {
 				return
 			}
 			// вызов обработчика
-			go hp.handleMsg(event.Data.(hottypes.MessageEvent).Payload)
+			go hp.handleMsg(event.Data.([]byte))
 		}
 	}
 }
@@ -37,20 +38,32 @@ func (hp *HotStuffPacemaker) loop() {
 			return
 		default:
 			// получение следующего от PREPARE слота
-			slot := hp.QCStorage.GetNextSlot(hp.prepareSlot.UsedViewNumber)
+			var slot *hottypes.RoundSlot
+			lastView, isProgress := hp.getReadState()
+			if isProgress {
+				slot, _ = hp.QCStorage.GetSlot(lastView)
+			} else {
+				slot = hp.QCStorage.GetNextSlot(lastView)
+			}
+
 			// если слот есть
 			if slot != nil {
+				hp.setReadState(slot.UsedViewNumber, false)
 				// если слот расширяет PRE-COMMIT
-				if slot.QC.Expands(hp.precommitSlot) {
-					hp.onPrecommitExpansion(slot)
-				} else if slot.QC.Expands(hp.prepareSlot) {
+				if slot.QC.Expands(hp.prepareSlot) {
 					hp.onPrepareExpansion(slot)
+				} else if slot.QC.Expands(hp.precommitSlot) {
+					hp.onPrecommitExpansion(slot)
 				}
 			}
-			// голосуем за текущий view
-			hp.sendVote(hp.currentView, hp.prepareSlot)
+			hp.setCurrentView(hp.currentView + 1)
+			// голосуем за следующий view
+			err := hp.sendVote(hp.currentView, hp.prepareSlot)
+			if err != nil {
+				fmt.Println("fail to send vote:", err)
+			}
 			// увеличиваем текущий view
-			hp.setCurrentView(hp.currentView + hp.reuseWindow + 1)
+			hp.Logger.Debug("new view: ", hp.currentView)
 			// запускаем таймер и ждем прогресса
 			hp.timeChan = time.After(hp.computeTimeout())
 			select {
@@ -83,50 +96,68 @@ func (hp *HotStuffPacemaker) TryProgressState(state *state.StateDB, rs *hottypes
 
 // onPrecommitExpansion вызывается при получении слота который расширяет PRE-COMMIT
 func (hp *HotStuffPacemaker) onPrecommitExpansion(rs *hottypes.RoundSlot) error {
+	// проверка высоты блока
+	if rs.Height != hp.precommitSlot.Height+1 {
+		// удаляем слот
+		if err := hp.QCStorage.Remove(rs.UsedViewNumber); err != nil {
+			panic(err)
+		}
+		return nil
+	}
 	// проверка блока
-	newState, err := hp.TryProgressState(hp.prepareState, rs)
+	newState, err := hp.TryProgressState(hp.precommitState, rs)
 	if err != nil {
 		return err
 	}
-	// slot становиться новым PREPARE
-	if err = hp.QCStorage.SetPhase(db.PrepareQCViewKey, rs.UsedViewNumber); err != nil {
-		panic("Set phase error! DB has been corrupted!")
-		return err
+	// удаляем старый PREPARE
+	if err = hp.QCStorage.Remove(hp.prepareSlot.UsedViewNumber); err != nil {
+		panic(err)
 	}
-	hp.prepareState = newState
+	// slot становиться новым PREPARE
+	if err = hp.QCStorage.SetPhase(db.PrepareViewKey, rs.UsedViewNumber); err != nil {
+		panic("Set phase error! DB has been corrupted!")
+	}
+	hp.precommitState = newState
 	hp.setPrepareSlot(rs)
-	hp.setCurrentView(hp.currentView + rs.UsedViewNumber + 1)
 	log.Info("New PREPARE", "block", rs.Proposal.Hash())
-
 	return nil
 }
 
 // onPrepareExpansion вызывается при получении слота который расширяет PREPARE
 func (hp *HotStuffPacemaker) onPrepareExpansion(rs *hottypes.RoundSlot) error {
+	// проверка высоты блока
+	if rs.Height != hp.prepareSlot.Height+1 {
+		// удаляем слот
+		if err := hp.QCStorage.Remove(rs.UsedViewNumber); err != nil {
+			panic(err)
+		}
+		return nil
+	}
 	// проверка блока
 	newState, err := hp.TryProgressState(hp.prepareState, rs)
 	if err != nil {
 		return err
 	}
 
-	// коммит блока
-	err = hp.Commit(hp.prepareSlot.Proposal.(*types.Block),
-		hp.prepareSlot.QC.BlockHash,
-		hp.commitSlot.Height+1)
-	if err != nil {
-		panic("Insertion Error! DB has been corrupted!")
+	// удаление всех лишних слотов между PREPARE и rs
+	if err = hp.QCStorage.RemoveBetween(hp.prepareSlot.UsedViewNumber, rs.UsedViewNumber); err != nil {
+		hp.Logger.Warn("Cannot remove between elements", hp.prepareSlot.UsedViewNumber)
+		return err
 	}
 
-	// отправка метрик
-	elapsed := time.Since(hp.metrics.lastCommitTime)
-	hp.metrics.CommitTime.Update(int64(elapsed))
-	hp.metrics.lastCommitTime = time.Now()
+	// для генезис блока который не требует коммита
+	if hp.prepareSlot.Proposal != nil {
+		// коммит блока
+		err = hp.Commit(hp.prepareSlot.Proposal.(*types.Block))
+		if err != nil {
+			panic("Insertion Error! DB has been corrupted!")
+		}
 
-	// обновляем слот после вставки
-	hp.precommitSlot.Proposal = nil
-	hp.precommitSlot.Height = hp.commitSlot.Height + 1
-	if err = hp.QCStorage.UpdateSlot(hp.precommitSlot); err != nil {
-		panic("Update Error! DB has been corrupted!")
+		// обновляем слот после вставки
+		hp.prepareSlot.Proposal = nil
+		if err = hp.QCStorage.UpdateSlot(hp.precommitSlot); err != nil {
+			panic("Update Error! DB has been corrupted!")
+		}
 	}
 
 	// ротация фаз
@@ -142,9 +173,9 @@ func (hp *HotStuffPacemaker) onPrepareExpansion(rs *hottypes.RoundSlot) error {
 	hp.setPrecommitSlot(oldPrepare)
 	hp.setCommitSlot(oldPreCommit)
 
-	hp.setCurrentView(hp.currentView + rs.UsedViewNumber + 1)
+	hp.setCurrentView(hp.precommitSlot.UsedViewNumber)
 
-	log.Info("Phase shifting", "block", rs.Proposal.Hash())
+	log.Info("Phase shifting", rs.Proposal.Hash().Hex())
 
 	return nil
 }
@@ -153,6 +184,7 @@ func (hp *HotStuffPacemaker) onPrepareExpansion(rs *hottypes.RoundSlot) error {
 func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	// декодирование сообщения
 	msg := new(hottypes.Message)
+	msg.QC = hottypes.NewQC(hp.F())
 	if err := rlp.DecodeBytes(payload, msg); err != nil {
 		hp.Logger.Warn("Failed to decode message", "err", err)
 		return
@@ -166,15 +198,9 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	// проверка подписи
 	sig := &crypto.P2Affine{new(blst.P2Affine)}
 	sig.Uncompress(msg.Signature)
-	verify, err := hp.bls.Verify(msg, sig, hp.Validators.GetByIndex(msg.UsedViewNumber))
+	verify, err := hp.bls.Verify(msg, sig, &hp.Validators.GetByIndex(msg.ValIndex).PublicKey)
 	if err != nil || !verify {
-		log.Warn("Invalid signature", "err", err, "msg", msg)
-		return
-	}
-	// проверка агрегата
-	verify, err = hp.VerifyQC(msg.QC)
-	if err != nil && !verify {
-		log.Warn("QC verification error", "err", err, "msg", msg)
+		hp.Logger.Warn("Invalid signature", "err", err, "msg", msg)
 		return
 	}
 
@@ -182,32 +208,44 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 	switch msg.Dom {
 	// для сообщения ProposeBlock
 	case crypto.DomainPropose:
+		hp.Logger.Debug("Got Propose Block!")
+		// проверка агрегата
+		verify, err = hp.VerifyQC(msg.QC)
+		if err != nil || !verify {
+			hp.Logger.Warn("QC verification error", "err", err, "msg", msg)
+			return
+		}
 		// если отправитель не является лидером раунда
 		if hp.Validators.CalcProposer(msg.UsedViewNumber) != msg.ValIndex {
+			log.Warn("Not lieder!")
 			return
 		}
 		// извлекаем блок из сообщения
-		proposal, ok := msg.Content.(hottypes.Proposal)
+		proposeBlock, ok := msg.Content.(*hottypes.ProposeBlock)
 		if !ok {
+			log.Warn("Cannot cast to proposal!")
 			return
 		}
+		proposal := proposeBlock.Proposal
 		// хэш блока
 		hash := proposal.Hash()
 		// верификация блока
 		if err = hp.Verify(proposal); err != nil {
+			log.Warn("Verify block error!", "err", err)
 			return
 		}
 		// проверка того что b.justify.node == b.parent (One-Chain rule)
-		if proposal.(*types.Block).ParentHash() != msg.QC.BlockHash {
+		if (proposal).(*types.Block).ParentHash() != msg.QC.BlockHash {
+			log.Warn("One chain not correct!", "err", err)
 			return
 		}
-
 		slot := &hottypes.RoundSlot{
 			QC:             msg.QC,
 			BlockHash:      hash,
 			Proposal:       proposal,
 			UsedViewNumber: msg.UsedViewNumber,
 			Signature:      msg.Signature,
+			Height:         proposal.Number().Uint64(),
 		}
 		// если полученный слот находиться ниже PREPARE
 		if slot.UsedViewNumber <= hp.getPrepareSlot().UsedViewNumber {
@@ -217,8 +255,10 @@ func (hp *HotStuffPacemaker) handleMsg(payload []byte) {
 		if err = hp.QCStorage.SaveSlot(slot); err != nil {
 			return
 		}
+		hp.Logger.Debug("Saved Slot!")
 		// если слот создает прогресс (расширяет  PREPARE или PRE-COMMIT)
 		if slot.QC.Expands(hp.getPrecommitSlot()) || slot.QC.Expands(hp.getPrepareSlot()) {
+			hp.setReadState(slot.UsedViewNumber, true)
 			// отправляем прерывание
 			select {
 			case hp.roundCh <- struct{}{}:

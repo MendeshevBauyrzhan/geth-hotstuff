@@ -32,6 +32,7 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/consensus/istanbul"
 	istanbulBackend "github.com/ethereum/go-ethereum/consensus/istanbul/backend"
+	"github.com/ethereum/go-ethereum/consensus/mhotstuff/backend"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/eth/downloader"
 	"github.com/ethereum/go-ethereum/eth/gasprice"
@@ -313,6 +314,12 @@ func CreateConsensusEngine(stack *node.Node, chainConfig *params.ChainConfig, co
 	// use the consensus with the lightest overhead
 	engine := ethash.NewFullFaker()
 	engine.SetThreads(-1) // Disable CPU Mining
+
+	// MHotStuff
+	if chainConfig.MHotStuff != nil {
+		return &backend.HotStuffBackend{}
+	}
+
 	return engine
 }
 

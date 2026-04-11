@@ -1,17 +1,14 @@
 package types
 
 import (
+	"fmt"
+	"io"
+
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/rlp"
 )
-
-// MessageEvent событие сообщения. Отправляется и принимается консенсусом.
-type MessageEvent struct {
-	// код сообщения протокола
-	Code uint8
-	// сериализованное представление сообщения
-	Payload []byte
-}
 
 // Message описывает структуру сообщения.
 type Message struct {
@@ -29,6 +26,75 @@ type Message struct {
 	Signature []byte
 }
 
+func (m *Message) EncodeRLP(writer io.Writer) error {
+	// извлекаем блок или голос исходя из кода сообщения
+	switch m.Content.(type) {
+	case *ProposeBlock:
+		// если был предложен блок то вычисляем его хэш
+		content := m.Content.(*ProposeBlock).Proposal.(*types.Block)
+		return rlp.Encode(writer, []interface{}{uint8(m.Dom), content, m.UsedViewNumber, m.ValIndex, m.Signature, m.QC})
+	case *Vote:
+		// если это голос за блока то его хэш уже содержиться в сообщений
+		content := m.Content.(*Vote)
+		return rlp.Encode(writer, []interface{}{uint8(m.Dom), content, m.UsedViewNumber, m.ValIndex, m.Signature, m.QC})
+	}
+	return fmt.Errorf("unsupported message content type: %T", m.Content)
+}
+
+func (m *Message) DecodeRLP(stream *rlp.Stream) error {
+	_, err := stream.List()
+	if err != nil {
+		return err
+	}
+
+	// Dom
+	if err := stream.Decode(&m.Dom); err != nil {
+		return err
+	}
+
+	// Content
+	switch m.Dom {
+	case crypto.DomainPropose:
+		var block types.Block
+		if err := stream.Decode(&block); err != nil {
+			return fmt.Errorf("decode block: %w", err)
+		}
+		m.Content = &ProposeBlock{Proposal: &block}
+
+	case crypto.DomainVote:
+		var vote Vote
+		if err := stream.Decode(&vote); err != nil {
+			return fmt.Errorf("decode vote: %w", err)
+		}
+		m.Content = &vote
+
+	default:
+		return fmt.Errorf("unknown domain: %d", m.Dom)
+	}
+
+	// UsedViewNumber
+	if err := stream.Decode(&m.UsedViewNumber); err != nil {
+		return err
+	}
+
+	// ValIndex
+	if err := stream.Decode(&m.ValIndex); err != nil {
+		return err
+	}
+
+	// Signature
+	if err := stream.Decode(&m.Signature); err != nil {
+		return err
+	}
+
+	// QC
+	if err := stream.Decode(&m.QC); err != nil {
+		return err
+	}
+
+	return stream.ListEnd()
+}
+
 // Domain возвращает код сообщения.
 func (m *Message) Domain() crypto.Domain {
 	return m.Dom
@@ -40,12 +106,12 @@ func (m *Message) BytesForCrypter() ([]byte, error) {
 	switch m.Content.(type) {
 	case *ProposeBlock:
 		// если был предложен блок то вычисляем его хэш
-		blockHash := m.Content.(ProposeBlock).Proposal.Hash()
+		blockHash := m.Content.(*ProposeBlock).Proposal.Hash()
 		hash = crypto.RLPHash([]interface{}{blockHash, m.UsedViewNumber})
 	case *Vote:
 		// если это голос за блока то его хэш уже содержиться в сообщений
-		vote := m.Content.(Vote)
-		hash = crypto.RLPHash([]interface{}{vote, m.UsedViewNumber})
+		vote := m.Content.(*Vote)
+		hash = crypto.RLPHash([]interface{}{vote.PreviousViewNumber, vote.BlockHash})
 	}
 	return hash[:], nil
 }

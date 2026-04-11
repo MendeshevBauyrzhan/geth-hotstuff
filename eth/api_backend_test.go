@@ -18,11 +18,11 @@ func TestEthAPIBackend_SubscribePendingLogsEvent(t *testing.T) {
 	}
 	eth, err := New(stack, conf)
 	if err != nil {
-		t.Fatalf("failed to create eth service, err = %v", err)
+		t.Fatalf("failed to create Eth service, err = %v", err)
 	}
 
 	b := &EthAPIBackend{
-		eth: eth,
+		Eth: eth,
 	}
 
 	ch := make(chan []*types.Log, 1)
@@ -45,11 +45,11 @@ func TestEthAPIBackend_SubscribePendingLogsEvent_SubscribesToConsensusServiceFee
 	}
 	eth, err := New(stack, conf)
 	if err != nil {
-		t.Fatalf("failed to create eth service, err = %v ", err)
+		t.Fatalf("failed to create Eth service, err = %v ", err)
 	}
 
 	b := &EthAPIBackend{
-		eth: eth,
+		Eth: eth,
 	}
 
 	ch := make(chan []*types.Log, 1)

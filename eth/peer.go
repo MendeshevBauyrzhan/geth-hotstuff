@@ -25,24 +25,24 @@ import (
 	"github.com/ethereum/go-ethereum/eth/protocols/snap"
 )
 
-// ethPeerInfo represents a short summary of the `eth` sub-protocol metadata known
+// ethPeerInfo represents a short summary of the `Eth` sub-protocol metadata known
 // about a connected peer.
 type ethPeerInfo struct {
 	Version    uint     `json:"version"`    // Ethereum protocol version negotiated
-	Difficulty *big.Int `json:"difficulty"` // Total difficulty of the peer's blockchain
+	Difficulty *big.Int `json:"difficulty"` // Total difficulty of the peer's Blockchain
 	Head       string   `json:"head"`       // Hex hash of the peer's best owned block
 }
 
-// ethPeer is a wrapper around eth.Peer to maintain a few extra metadata.
+// ethPeer is a wrapper around Eth.Peer to maintain a few extra metadata.
 type ethPeer struct {
 	*eth.Peer
 	snapExt *snapPeer // Satellite `snap` connection
 	qlight  *qlight.Peer
 
-	syncDrop *time.Timer // Connection dropper if `eth` sync progress isn't validated in time
+	syncDrop *time.Timer // Connection dropper if `Eth` sync progress isn't validated in time
 }
 
-// info gathers and returns some `eth` protocol metadata known about a peer.
+// info gathers and returns some `Eth` protocol metadata known about a peer.
 func (p *ethPeer) info() *ethPeerInfo {
 	hash, td := p.Head()
 

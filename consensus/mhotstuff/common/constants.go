@@ -23,5 +23,5 @@ var (
 
 const (
 	// код сообщения протокола HotStuff
-	HotStuffMsgCode = 0x11
+	HotStuffMsgCode = 0x00
 )

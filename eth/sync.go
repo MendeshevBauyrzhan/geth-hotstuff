@@ -62,7 +62,7 @@ func (h *handler) syncTransactions(p *eth.Peer) {
 	if len(txs) == 0 {
 		return
 	}
-	// The eth/65 protocol introduces proper transaction announcements, so instead
+	// The Eth/65 protocol introduces proper transaction announcements, so instead
 	// of dripping transactions across multiple peers, just send the entire list as
 	// an announcement and let the remote side decide what they need (likely nothing).
 	if p.Version() >= eth.ETH65 {
@@ -97,7 +97,7 @@ func (h *handler) txsyncLoop64() {
 	// send starts a sending a pack of transactions from the sync.
 	send := func(s *txsync) {
 		if s.p.Version() >= eth.ETH65 {
-			panic("initial transaction syncer running on eth/65+")
+			panic("initial transaction syncer running on Eth/65+")
 		}
 		// Fill pack with transactions up to the target size.
 		size := common.StorageSize(0)
@@ -155,7 +155,7 @@ func (h *handler) txsyncLoop64() {
 	}
 }
 
-// chainSyncer coordinates blockchain sync components.
+// chainSyncer coordinates Blockchain sync components.
 type chainSyncer struct {
 	handler     *handler
 	force       *time.Timer
@@ -224,8 +224,8 @@ func (cs *chainSyncer) loop() {
 			cs.forced = true
 
 		case <-cs.handler.quitSync:
-			// Disable all insertion on the blockchain. This needs to happen before
-			// terminating the downloader because the downloader waits for blockchain
+			// Disable all insertion on the Blockchain. This needs to happen before
+			// terminating the downloader because the downloader waits for Blockchain
 			// inserts, and these can take a long time to finish.
 			cs.handler.chain.StopInsert()
 			cs.handler.downloader.Terminate()
@@ -307,7 +307,7 @@ func (cs *chainSyncer) startSync(op *chainSyncOp) {
 	go func() { cs.doneCh <- cs.handler.doSync(op) }()
 }
 
-// doSync synchronizes the local blockchain with a remote peer.
+// doSync synchronizes the local Blockchain with a remote peer.
 func (h *handler) doSync(op *chainSyncOp) error {
 	if op.mode == downloader.FastSync || op.mode == downloader.SnapSync {
 		// Before launch the fast sync, we have to ensure user uses the same

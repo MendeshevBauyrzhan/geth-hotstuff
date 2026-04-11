@@ -16,8 +16,6 @@ type QCBuilder struct {
 	// количество проголосовавших валидаторов
 	Count uint64
 	bls   crypto.BLS
-	// наивысший QC
-	highQC *types.QC
 }
 
 // NewQCBuilder создает новый QCBuilder.
@@ -28,9 +26,6 @@ func NewQCBuilder(vals *types.ValidatorList) *QCBuilder {
 		},
 		Voted: make(map[uint64]struct{}),
 	}
-	res.highQC = &types.QC{}
-	// первый QC который будет сравниваться с highQC должен оказаться больше него
-	res.highQC.CurrentViewNumber = -1
 	return res
 }
 
@@ -40,23 +35,22 @@ func (qcb *QCBuilder) Add(msg *types.Message) error {
 	if _, ok := qcb.Voted[msg.ValIndex]; ok {
 		return hotcommon.ErrAlreadyVoted
 	}
-	// увеличиваем счётчик
-	qcb.Count++
-	// добавляем валидатора в множество проголосовавших
-	qcb.Voted[msg.ValIndex] = struct{}{}
 	// восстанавливаем подпись из сжатого представления
 	sig := &crypto.P2Affine{
 		Signature: new(blst.P2Affine),
 	}
-	sig.Uncompress(msg.Signature)
+	err := sig.Uncompress(msg.Signature)
+	if err != nil {
+		return err
+	}
 	// добавляем подпись в агрегат
 	if err := qcb.bls.Aggregate(qcb.Aggregate, sig); err != nil {
 		return err
 	}
-	// вычисляем максимальный QC
-	if msg.QC.CurrentViewNumber > qcb.highQC.CurrentViewNumber {
-		qcb.highQC = msg.QC
-	}
+	// добавляем валидатора в список проголосовавших
+	qcb.Voted[msg.ValIndex] = struct{}{}
+	// увеличиваем счётчик
+	qcb.Count++
 	return nil
 }
 

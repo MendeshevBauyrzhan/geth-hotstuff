@@ -2,6 +2,7 @@ package pacemaker
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,10 +23,12 @@ type HotStuffPacemaker struct {
 	// дескриптор подписки на событие консенсусных сообщений
 	msgevent *event.TypeMuxSubscription
 
-	// окно переиспользования
-	reuseWindow uint64
 	// номер раунда
 	currentView uint64
+	// номер раунда где расположен RoundSlot создающий прогресс
+	lastView   uint64
+	isProgress bool
+	mu         sync.Mutex
 
 	// PREPARE, PRE-COMMIT, COMMIT слоты
 	commitSlot    *hottypes.RoundSlot
@@ -62,14 +65,23 @@ type HotStuffPacemaker struct {
 	vmMu sync.RWMutex
 	// таймауты лидера
 	timeoutLiederCount atomic.Uint64
+}
 
-	// метрики
-	metrics *HotStuffMetrics
+func (hp *HotStuffPacemaker) setReadState(lastView uint64, isProgress bool) {
+	hp.mu.Lock()
+	defer hp.mu.Unlock()
+	hp.lastView = lastView
+	hp.isProgress = isProgress
+}
+
+func (hp *HotStuffPacemaker) getReadState() (uint64, bool) {
+	hp.mu.Lock()
+	defer hp.mu.Unlock()
+	return hp.lastView, hp.isProgress
 }
 
 func (hp *HotStuffPacemaker) setCurrentView(newValue uint64) {
 	hp.currentView = newValue
-	hp.metrics.CurrentView.Update(int64(hp.currentView))
 }
 
 func (hp *HotStuffPacemaker) getCommitSlot() *hottypes.RoundSlot {
@@ -94,7 +106,6 @@ func (hp *HotStuffPacemaker) setPrepareSlot(rs *hottypes.RoundSlot) {
 	hp.prepareMU.Lock()
 	defer hp.prepareMU.Unlock()
 	hp.prepareSlot = rs
-	hp.metrics.PrepareView.Update(int64(hp.prepareSlot.UsedViewNumber))
 }
 
 func (hp *HotStuffPacemaker) getPrecommitSlot() *hottypes.RoundSlot {
@@ -115,7 +126,6 @@ func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
 		HotStuffBackend: bc,
 		roundCh:         make(chan struct{}),
 		vm:              make(map[uint64]*VoteSlot),
-		metrics:         NewHotStuffMetrics(),
 	}
 }
 
@@ -139,12 +149,17 @@ func (hp *HotStuffPacemaker) computeTimeout() time.Duration {
 
 // sendVote отправляет голос за блок лидеру.
 func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot) error {
+	// не отправляем голос самому себе
+	liederIndex := hp.Validators.CalcProposer(viewNumber)
+	if liederIndex == hp.Self {
+		return nil
+	}
 	// инициализируем сообщение
 	msg := &hottypes.Message{
 		// тип сообщения - голос
 		Dom: crypto.DomainVote,
 		// голосуем за слот на PREPARE
-		Content:        hottypes.Vote{BlockHash: rs.BlockHash, PreviousViewNumber: rs.UsedViewNumber},
+		Content:        &hottypes.Vote{BlockHash: rs.BlockHash, PreviousViewNumber: rs.UsedViewNumber},
 		UsedViewNumber: viewNumber,
 		QC:             rs.QC,
 		ValIndex:       hp.Self,
@@ -156,10 +171,15 @@ func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot)
 		return err
 	}
 	// сохраняем сжатое представление подписи
-	msg.Signature, _ = sig.Compress()
+	sigBytes, _ := sig.Compress()
+	msg.Signature = make([]byte, len(sigBytes))
+	copy(msg.Signature, sigBytes)
 	data, err := rlp.EncodeToBytes(msg)
+	if err != nil {
+		hp.Logger.Warn("Cannot encode vote", "vote", msg, "err", err)
+	}
 	// отправка лидеру
-	if err = hp.SendPeer(hp.Validators.GetByIndex(hp.Validators.CalcProposer(msg.UsedViewNumber)), data); err != nil {
+	if err = hp.SendPeer(hp.Validators.GetByIndex(liederIndex), data); err != nil {
 		return err
 	}
 	return nil
@@ -173,12 +193,12 @@ func (hp *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
 		signers[v] = struct{}{}
 	}
 	// выходим если количество подписей не равно кворуму
-	if uint64(len(signers)) != hp.F() {
-		return false, nil
+	if uint64(len(signers)) != 2*hp.F()+1 {
+		return false, fmt.Errorf("not enough signers %d", len(signers))
 	}
 	// проверяем наличие в списке указанных валидаторов
 	// и формируем список публичных ключей
-	publicKeys := make([]crypto.Key, 0, hp.F())
+	publicKeys := make([]crypto.Key, 0, 2*hp.F()+1)
 	for _, v := range qc.ValIndexes {
 		pk := hp.Validators.GetByIndex(v)
 		if pk == nil {
@@ -187,9 +207,12 @@ func (hp *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
 		publicKeys = append(publicKeys, crypto.Key(&pk.PublicKey))
 	}
 	// извлечение подписи из сжатого представления
-	var sig crypto.P2Aggregate
-	sig.Aggregate = new(blst.P2Aggregate)
-	sig.Uncompress(qc.Signature)
+	var sig crypto.P2Affine
+	sig.Signature = new(blst.P2Affine)
+	err := sig.Uncompress(qc.Signature)
+	if err != nil {
+		return false, err
+	}
 	// верификация
 	verify, err := hp.bls.AggregateVerify(qc, &sig, publicKeys...)
 	if err != nil {

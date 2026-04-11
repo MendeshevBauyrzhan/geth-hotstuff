@@ -285,7 +285,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 	return h, nil
 }
 
-// runEthPeer registers an eth peer into the joint eth/snap peerset, adds it to
+// runEthPeer registers an Eth peer into the joint Eth/snap peerset, adds it to
 // various subsistems and starts handling messages.
 func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 	// If the peer has a `snap` extension, wait for it to connect so we can have
@@ -315,7 +315,7 @@ func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 		peer.Log().Debug("Ethereum handshake failed", "err", err)
 
 		// Quorum
-		// When the Handshake() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Handshake() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 		return err
@@ -344,7 +344,7 @@ func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 		peer.Log().Error("Ethereum peer registration failed", "err", err)
 
 		// Quorum
-		// When the Register() returns an error, the Run method corresponding to `eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
+		// When the Register() returns an error, the Run method corresponding to `Eth` protocol returns with the error, causing the peer to drop, signal subprotocol as well to exit the `Run` method
 		peer.EthPeerDisconnected <- struct{}{}
 		// End Quorum
 		return err
@@ -357,7 +357,7 @@ func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 	}
 	// Register the peer in the downloader. If the downloader considers it banned, we disconnect
 	if err := h.downloader.RegisterPeer(peer.ID(), peer.Version(), peer); err != nil {
-		peer.Log().Error("Failed to register peer in eth syncer", "err", err)
+		peer.Log().Error("Failed to register peer in Eth syncer", "err", err)
 		return err
 	}
 	if snap != nil {
@@ -398,7 +398,7 @@ func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 		}
 	}
 
-	// Quorum notify other subprotocols that the eth peer is ready, and has been added to the peerset.
+	// Quorum notify other subprotocols that the Eth peer is ready, and has been added to the peerset.
 	p.EthPeerRegistered <- struct{}{}
 	// Quorum
 
@@ -406,10 +406,10 @@ func (h *handler) runEthPeer(peer *eth.Peer, handler eth.Handler) error {
 	return handler(peer)
 }
 
-// runSnapExtension registers a `snap` peer into the joint eth/snap peerset and
+// runSnapExtension registers a `snap` peer into the joint Eth/snap peerset and
 // starts handling inbound messages. As `snap` is only a satellite protocol to
-// `eth`, all subsystem registrations and lifecycle management will be done by
-// the main `eth` handler to prevent strange races.
+// `Eth`, all subsystem registrations and lifecycle management will be done by
+// the main `Eth` handler to prevent strange races.
 func (h *handler) runSnapExtension(peer *snap.Peer, handler snap.Handler) error {
 	h.peerWG.Add(1)
 	defer h.peerWG.Done()
@@ -448,7 +448,7 @@ func (h *handler) unregisterPeer(id string) {
 		logger.Error("Ethereum peer removal failed", "err", errPeerNotRegistered)
 		return
 	}
-	// Remove the `eth` peer if it exists
+	// Remove the `Eth` peer if it exists
 	logger.Debug("Removing Ethereum peer", "snap", peer.snapExt != nil)
 
 	// Remove the `snap` extension if it exists
@@ -491,7 +491,7 @@ func (h *handler) Start(maxPeers int) {
 	// start sync handlers
 	h.wg.Add(2)
 	go h.chainSync.loop()
-	go h.txsyncLoop64() // TODO(karalabe): Legacy initial tx echange, drop with eth/64.
+	go h.txsyncLoop64() // TODO(karalabe): Legacy initial tx echange, drop with Eth/64.
 }
 
 func (h *handler) Stop() {
@@ -639,7 +639,7 @@ func (h *handler) txBroadcastLoop() {
 // known about the host peer.
 type NodeInfo struct {
 	Network    uint64              `json:"network"`    // Ethereum network ID (1=Frontier, 2=Morden, Ropsten=3, Rinkeby=4)
-	Difficulty *big.Int            `json:"difficulty"` // Total difficulty of the host's blockchain
+	Difficulty *big.Int            `json:"difficulty"` // Total difficulty of the host's Blockchain
 	Genesis    common.Hash         `json:"genesis"`    // SHA3 hash of the host's genesis block
 	Config     *params.ChainConfig `json:"config"`     // Chain configuration for the fork rules
 	Head       common.Hash         `json:"head"`       // SHA3 hash of the host's best owned block
@@ -701,11 +701,11 @@ func (h *handler) FindPeers(targets map[common.Address]bool) map[common.Address]
 	return m
 }
 
-// makeQuorumConsensusProtocol is similar to eth/handler.go -> makeProtocol. Called from eth/handler.go -> Protocols.
+// makeQuorumConsensusProtocol is similar to Eth/handler.go -> makeProtocol. Called from Eth/handler.go -> Protocols.
 // returns the supported subprotocol to the p2p server.
 // The Run method starts the protocol and is called by the p2p server. The quorum consensus subprotocol,
-// leverages the peer created and managed by the "eth" subprotocol.
-// The quorum consensus protocol requires that the "eth" protocol is running as well.
+// leverages the peer created and managed by the "Eth" subprotocol.
+// The quorum consensus protocol requires that the "Eth" protocol is running as well.
 func (h *handler) makeQuorumConsensusProtocol(protoName string, version uint, length uint64, backend eth.Backend, network uint64, dnsdisc enode.Iterator) p2p.Protocol {
 	log.Debug("registering qouorum protocol ", "protoName", protoName, "version", version)
 
@@ -713,19 +713,19 @@ func (h *handler) makeQuorumConsensusProtocol(protoName string, version uint, le
 		Name:    protoName,
 		Version: version,
 		Length:  length,
-		// no new peer created, uses the "eth" peer, so no peer management needed.
+		// no new peer created, uses the "Eth" peer, so no peer management needed.
 		Run: func(p *p2p.Peer, rw p2p.MsgReadWriter) error {
 			/*
-			* 1. wait for the eth protocol to create and register an eth peer.
-			* 2. get the associate eth peer that was registered by he "eth" protocol.
-			* 3. add the rw protocol for the quorum subprotocol to the eth peer.
+			* 1. wait for the Eth protocol to create and register an Eth peer.
+			* 2. get the associate Eth peer that was registered by he "Eth" protocol.
+			* 3. add the rw protocol for the quorum subprotocol to the Eth peer.
 			* 4. start listening for incoming messages.
 			* 5. the incoming message will be sent on the quorum specific subprotocol, e.g. "istanbul/100".
 			* 6. send messages to the consensus engine handler.
 			* 7. messages to other to other peers listening to the subprotocol can be sent using the
-			*    (eth)peer.ConsensusSend() which will write to the protoRW.
+			*    (Eth)peer.ConsensusSend() which will write to the protoRW.
 			 */
-			// wait for the "eth" protocol to create and register the peer (added to peerset)
+			// wait for the "Eth" protocol to create and register the peer (added to peerset)
 			select {
 			case <-p.EthPeerRegistered:
 				// the ethpeer should be registered, try to retrieve it and start the consensus handler.
@@ -737,13 +737,13 @@ func (h *handler) makeQuorumConsensusProtocol(protoName string, version uint, le
 					log.Warn("full p2p peer", "id", p2pPeerId, "ethPeer", ethPeer)
 				}
 				if ethPeer != nil {
-					p.Log().Debug("consensus subprotocol retrieved eth peer from peerset", "ethPeer.id", p2pPeerId, "ProtoName", protoName)
-					// add the rw protocol for the quorum subprotocol to the eth peer.
+					p.Log().Debug("consensus subprotocol retrieved Eth peer from peerset", "ethPeer.id", p2pPeerId, "ProtoName", protoName)
+					// add the rw protocol for the quorum subprotocol to the Eth peer.
 					ethPeer.AddConsensusProtoRW(rw)
 					peer := eth.NewPeer(version, p, rw, h.txpool)
 					return h.handleConsensusLoop(peer, rw, nil)
 				}
-				p.Log().Error("consensus subprotocol retrieved nil eth peer from peerset", "ethPeer.id", p2pPeerId)
+				p.Log().Error("consensus subprotocol retrieved nil Eth peer from peerset", "ethPeer.id", p2pPeerId)
 				return errEthPeerNil
 			case <-p.EthPeerDisconnected:
 				return errEthPeerNotRegistered
@@ -776,7 +776,7 @@ func (h *handler) handleConsensusLoop(p *eth.Peer, protoRW p2p.MsgReadWriter, fa
 	}
 }
 
-// This is a no-op because the eth handleMsg main loop handle ibf message as well.
+// This is a no-op because the Eth handleMsg main loop handle ibf message as well.
 func (h *handler) handleConsensus(p *eth.Peer, protoRW p2p.MsgReadWriter, fallThroughBackend eth.Backend) error {
 	// Read the next message from the remote peer (in protoRW), and ensure it's fully consumed
 	msg, err := protoRW.ReadMsg()
@@ -803,7 +803,7 @@ func (h *handler) handleConsensus(p *eth.Peer, protoRW p2p.MsgReadWriter, fallTh
 		p.Log().Trace("Message not handled by legacy sub-protocol", "msg", msg.Code)
 
 		if handler := handlers[msg.Code]; handler != nil {
-			p.Log().Debug("Found eth handler for msg", "msg", msg.Code)
+			p.Log().Debug("Found Eth handler for msg", "msg", msg.Code)
 			return handler(fallThroughBackend, msg, p)
 		}
 	}
@@ -821,9 +821,9 @@ func (h *handler) handleConsensusMsg(p *eth.Peer, msg p2p.Msg) (bool, error) {
 	return false, nil
 }
 
-// makeLegacyProtocol is basically a copy of the eth makeProtocol, but for legacy subprotocols, e.g. "istanbul/99" "istabnul/64"
+// makeLegacyProtocol is basically a copy of the Eth makeProtocol, but for legacy subprotocols, e.g. "istanbul/99" "istabnul/64"
 // If support legacy subprotocols is removed, remove this and associated code as well.
-// If quorum is using a legacy protocol then the "eth" subprotocol should not be available.
+// If quorum is using a legacy protocol then the "Eth" subprotocol should not be available.
 func (h *handler) makeLegacyProtocol(protoName string, version uint, length uint64, backend eth.Backend, network uint64, dnsdisc enode.Iterator) p2p.Protocol {
 	log.Debug("registering a legacy protocol ", "protoName", protoName, "version", version)
 	return p2p.Protocol{

@@ -2,12 +2,14 @@ package pacemaker
 
 import (
 	"context"
+	"fmt"
+	"math/big"
 	"sync"
 	"time"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/crypto"
 	"github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
+	"github.com/ethereum/go-ethereum/log"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
@@ -91,19 +93,29 @@ func (hp *HotStuffPacemaker) waiter(view uint64, lot *VoteSlot) {
 // ProcessVote обрабатывает один голос.
 func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 	// извлечение голоса
-	vote, ok := msg.Content.(types.Vote)
+	vote, ok := msg.Content.(*types.Vote)
 	if !ok {
 		return
 	}
+	hp.Logger.Debug("ProcessVote", "vote", vote)
+
+	if vote.BlockHash != hp.GenesisHash || vote.PreviousViewNumber != 0 {
+		// проверка агрегата
+		verify, err := hp.VerifyQC(msg.QC)
+		if err != nil && !verify {
+			hp.Logger.Warn("QC verification error", "err", err, "msg", msg)
+			return
+		}
+	} else {
+		hp.Logger.Debug("QC verification passed for genesis", "msg", msg)
+	}
+
 	// проверка того что являемся ли мы лидером для раунда указанного в сообщения
 	if hp.Validators.CalcProposer(msg.UsedViewNumber) != hp.Self {
 		return
 	}
 
-	// слот к отправке
-	var slotToSent *types.RoundSlot
-	// отправка выравнивания PREPARE или синхронизации
-	defer hp.sendProposal(slotToSent, msg.ValIndex)
+	hp.Logger.Debug("I am lieder", "id", hp.Self)
 
 	// получение слота за view голоса
 	lot, ok := hp.getSlotPointer(msg.UsedViewNumber)
@@ -120,55 +132,38 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 		}
 		hp.setSlotPointer(msg.UsedViewNumber, lot)
 		go hp.waiter(msg.UsedViewNumber, lot)
+		hp.Logger.Debug("Started waiter and created lot")
 	} else if lot == nil {
+		hp.Logger.Debug("lot is nil")
 		return
 	}
 
 	// если этот валидатор голосовал в этом view то, отклоняем его голос
 	if _, ok = lot.voted[msg.ValIndex]; ok {
-		return
-	}
-	// проверка того что валидатор имеет право голосования относительно vote.PreviousViewNumber
-	if (msg.UsedViewNumber-vote.PreviousViewNumber-1)%hp.reuseWindow != 0 {
+		hp.Logger.Debug("already voted")
 		return
 	}
 
-	// если пришло сообщение переиспользования QC
-	if vote.BlockHash == (common.Hash{}) {
-		// проверка вхождения в окно переиспользования
-		// проверка расширения PREPARE
-		if msg.UsedViewNumber >= msg.QC.CurrentViewNumber && msg.UsedViewNumber <= msg.QC.CurrentViewNumber+hp.reuseWindow &&
-			msg.QC.Expands(hp.getPrepareSlot()) {
-			slotToSent = &types.RoundSlot{
-				QC:             msg.QC,
-				UsedViewNumber: msg.UsedViewNumber,
-			}
-		}
-		return
-	}
 	// выравнивание PREPARE
 	if msg.QC.Expands(hp.getPrecommitSlot()) {
-		if vote.PreviousViewNumber < hp.getPrepareSlot().UsedViewNumber {
+		if vote.PreviousViewNumber <= hp.getPrepareSlot().UsedViewNumber && vote.BlockHash != hp.getPrepareSlot().BlockHash {
 			// можем отправлять выравнивание
-			slotToSent = hp.getPrepareSlot()
+			prepareSlot := *hp.getPrepareSlot()
+			if prepareSlot.Proposal == nil {
+				prepareSlot.Proposal = hp.BlockChain.GetBlock(prepareSlot.BlockHash, prepareSlot.Height)
+			}
+			hp.sendProposal(&prepareSlot, msg.ValIndex)
+			hp.Logger.Debug("prepare fixing")
 			return
 		}
 	}
-	// случай синхронизации
-	if next := hp.QCStorage.GetNextSlot(msg.QC.PreviousViewNumber); next != nil {
-		// сравниваем слот next с msg
-		if next.QC.IsSame(msg.QC) && vote.BlockHash == next.BlockHash {
-			next = hp.QCStorage.GetNextSlot(next.UsedViewNumber)
-			if next != nil {
-				// если поле блока слота оказался nil
-				if next.Proposal == nil {
-					// значит от ниже чем PRE-COMMIT, и блок уже вставлен в блок-чейн а слота уже удалён
-					// поэтому нужно прочитать блок из блок-чейна
-					next.Proposal = hp.BlockChain.GetBlock(next.BlockHash, next.Height)
-				}
-				slotToSent = next
-				return
-			}
+	// синхронизация
+	if next := hp.QCStorage.GetNextSlot(vote.PreviousViewNumber); next != nil {
+		if next.QC.BlockHash == vote.BlockHash && next.QC.PreviousViewNumber == vote.PreviousViewNumber {
+			next.Proposal = hp.BlockChain.GetBlock(next.BlockHash, next.Height)
+			hp.sendProposal(next, msg.ValIndex)
+			hp.Logger.Debug("sent sync")
+			return
 		}
 	}
 
@@ -176,37 +171,36 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 	// значит обрабатываем как голос
 	lot.lotMu.Lock()
 	defer lot.lotMu.Unlock()
-	qcb, ok := lot.votes[vote]
+	qcb, ok := lot.votes[*vote]
 	// если QCBuilder ещё не был создан
 	if !ok {
 		// создаем QCBuilder
 		qcb = NewQCBuilder(hp.Validators)
-		lot.votes[vote] = qcb
+		lot.votes[*vote] = qcb
+		hp.Logger.Debug("Create new QC builder!")
 	}
 	// добавляем подпись в агрегат
-	qcb.Add(msg)
+	err := qcb.Add(msg)
+	if err != nil {
+		log.Warn("QC add error", "err", err)
+		return
+	}
+	hp.Logger.Debug("sig added to aggr")
 	// помечаем что валидатор уже проголосовал
 	lot.voted[msg.ValIndex] = struct{}{}
 	// если кворум собран
 	if qcb.Count == 2*hp.F()+1 {
+		hp.Logger.Debug("quorum is ready")
 		// формируем QC
 		aggregate := qcb.GetQuorum()
+		fmt.Println(aggregate.String())
 		aggregate.PreviousViewNumber = vote.PreviousViewNumber
 		aggregate.BlockHash = vote.BlockHash
-		aggregate.CurrentViewNumber = msg.UsedViewNumber
-		slotToSent = &types.RoundSlot{}
+		// слот к отправке
+		slotToSent := &types.RoundSlot{}
 		slotToSent.QC = aggregate
-		// если можем предложить блок для этого QC
-		if !aggregate.Expands(hp.getPrepareSlot()) {
-			slotToSent.UsedViewNumber = msg.UsedViewNumber
-		} else {
-			// если мы не можем предложить то отправляем следующим лидерам в пределах окна переиспользования
-			for i := uint64(0); i < hp.reuseWindow; i++ {
-				slotToSent.UsedViewNumber = msg.UsedViewNumber + i + 1
-				hp.sendVote(slotToSent.UsedViewNumber, slotToSent)
-			}
-			slotToSent = nil
-		}
+		slotToSent.UsedViewNumber = msg.UsedViewNumber
+		hp.sendProposal(slotToSent, msg.ValIndex)
 		// прерываем ожидание если кворум был собран
 		lot.cancel()
 		return
@@ -216,38 +210,52 @@ func (hp *HotStuffPacemaker) ProcessVote(msg *types.Message) {
 // sendProposal отправляет сообщение ProposeBlock
 func (hp *HotStuffPacemaker) sendProposal(rs *types.RoundSlot, valIndex uint64) {
 	// если передан пустой слот выходим
-	if rs == nil {
+	if rs.QC == nil {
+		hp.Logger.Debug("Send proposal got nil rs")
 		return
 	}
 	// необходима ли распространение
 	isNeedBroadCast := false
 	// если блок слота пуст
 	if rs.Proposal == nil {
+		hp.Logger.Debug("Need broadcast")
 		// создаем блок
-		rs.Proposal, _ = hp.BuildProposal(rs.QC.BlockHash)
+		var err error
+		rs.Proposal, err = hp.BuildProposal(rs.QC.BlockHash, new(big.Int).SetUint64(hp.getPrepareSlot().Height+1))
+		if err != nil {
+			log.Warn("Build proposal error", "err", err)
+		}
 		isNeedBroadCast = true
 	}
-	// формируем сообщение
 	msg := &types.Message{
 		Dom:            crypto.DomainPropose,
-		Content:        rs.Proposal,
+		Content:        &types.ProposeBlock{Proposal: rs.Proposal},
 		UsedViewNumber: rs.UsedViewNumber,
 		QC:             rs.QC,
-		ValIndex:       valIndex,
+		ValIndex:       hp.Validators.CalcProposer(rs.UsedViewNumber),
 	}
 	// если поле подписи пустая
 	if rs.Signature == nil {
-		payload, _ := hp.bls.Sign(msg, hp.SecretKey)
-		msg.Signature, _ = payload.Compress()
+		hp.Logger.Debug("Sig is nil")
+		sig, err := hp.bls.Sign(msg, hp.SecretKey)
+		if err != nil {
+			hp.Logger.Warn("Sign error", "err", err)
+			return
+		}
+		sigBytes, _ := sig.Compress()
+		msg.Signature = make([]byte, len(sigBytes))
+		copy(msg.Signature, sigBytes)
 	}
 	// кодирование сообщения
 	payload, _ := rlp.EncodeToBytes(msg)
 	// распространяем при необходимости
 	if isNeedBroadCast {
+		hp.Logger.Debug("Broadcast got proposal")
 		hp.Broadcast(hp.Validators, payload)
 		hp.Logger.Info("Sent new proposal", "block", rs.Proposal.Hash())
 		return
 	}
+	hp.Logger.Debug("Or need send")
 	// отправка конкретному узлу
 	val := hp.Validators.IndexToVal[valIndex]
 	hp.SendPeer(&val, payload)

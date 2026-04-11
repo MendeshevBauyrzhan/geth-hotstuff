@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
-// Package eth implements the Ethereum protocol.
+// Package Eth implements the Ethereum protocol.
 package eth
 
 import (
@@ -74,8 +74,8 @@ type Ethereum struct {
 	config *ethconfig.Config
 
 	// Handlers
-	txPool             *core.TxPool
-	blockchain         *core.BlockChain
+	Txpool             *core.TxPool
+	Blockchain         *core.BlockChain
 	handler            *handler
 	ethDialCandidates  enode.Iterator
 	snapDialCandidates enode.Iterator
@@ -104,7 +104,7 @@ type Ethereum struct {
 
 	lock sync.RWMutex // Protects the variadic fields (e.g. gas price and etherbase)
 
-	// Quorum - consensus as eth-service (e.g. raft)
+	// Quorum - consensus as Eth-service (e.g. raft)
 	consensusServicePendingLogsFeed *event.Feed
 	qlightServerHandler             *handler
 	qlightP2pServer                 *p2p.Server
@@ -116,7 +116,7 @@ type Ethereum struct {
 func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	// Ensure configuration values are compatible and sane
 	if config.SyncMode == downloader.LightSync {
-		return nil, errors.New("can't run eth.Ethereum in light sync mode, use les.LightEthereum")
+		return nil, errors.New("can't run Eth.Ethereum in light sync mode, use les.LightEthereum")
 	}
 	if !config.SyncMode.IsValid() {
 		return nil, fmt.Errorf("invalid sync mode %d", config.SyncMode)
@@ -141,7 +141,7 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	ethashConfig.NotifyFull = config.Miner.NotifyFull
 
 	// Assemble the Ethereum object
-	chainDb, err := stack.OpenDatabaseWithFreezer("chaindata", config.DatabaseCache, config.DatabaseHandles, config.DatabaseFreezer, "eth/db/chaindata/", false)
+	chainDb, err := stack.OpenDatabaseWithFreezer("chaindata", config.DatabaseCache, config.DatabaseHandles, config.DatabaseFreezer, "Eth/db/chaindata/", false)
 	if err != nil {
 		return nil, err
 	}
@@ -196,16 +196,16 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	}
 
 	// Quorum: Set protocol Name/Version
-	// keep `var protocolName = "eth"` as is, and only update the quorum consensus specific protocol
-	// This is used to enable the eth service to return multiple devp2p subprotocols.
+	// keep `var protocolName = "Eth"` as is, and only update the quorum consensus specific protocol
+	// This is used to enable the Eth service to return multiple devp2p subprotocols.
 	// Previously, for istanbul/64 istnbul/99 and clique (v2.6) `protocolName` would be overridden and
-	// set to the consensus subprotocol name instead of "eth", meaning the node would no longer
-	// communicate over the "eth" subprotocol, e.g. "eth" or "istanbul/99" but not eth" and "istanbul/99".
-	// With this change, support is added so that the "eth" subprotocol remains and optionally a consensus subprotocol
-	// can be added allowing the node to communicate over "eth" and an optional consensus subprotocol, e.g. "eth" and "istanbul/100"
+	// set to the consensus subprotocol name instead of "Eth", meaning the node would no longer
+	// communicate over the "Eth" subprotocol, e.g. "Eth" or "istanbul/99" but not Eth" and "istanbul/99".
+	// With this change, support is added so that the "Eth" subprotocol remains and optionally a consensus subprotocol
+	// can be added allowing the node to communicate over "Eth" and an optional consensus subprotocol, e.g. "Eth" and "istanbul/100"
 	if chainConfig.IsQuorum {
 		quorumProtocol := eth.engine.Protocol()
-		// set the quorum specific consensus devp2p subprotocol, eth subprotocol remains set to protocolName as in upstream geth.
+		// set the quorum specific consensus devp2p subprotocol, Eth subprotocol remains set to protocolName as in upstream geth.
 		quorumConsensusProtocolName = quorumProtocol.Name
 		quorumConsensusProtocolVersions = quorumProtocol.Versions
 		quorumConsensusProtocolLengths = quorumProtocol.Lengths
@@ -230,7 +230,7 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 			return nil, fmt.Errorf("database version is v%d, Geth %s only supports v%d", *bcVersion, params.VersionWithMeta, core.BlockChainVersion)
 		} else if bcVersion == nil || *bcVersion < core.BlockChainVersion {
 			if bcVersion != nil { // only print warning on upgrade, not on init
-				log.Warn("Upgrade blockchain database version", "from", dbVer, "to", core.BlockChainVersion)
+				log.Warn("Upgrade Blockchain database version", "from", dbVer, "to", core.BlockChainVersion)
 			}
 			rawdb.WriteDatabaseVersion(chainDb, core.BlockChainVersion)
 		}
@@ -257,7 +257,7 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	if config.QuorumChainConfig.MultiTenantEnabled() {
 		newBlockChainFunc = core.NewMultitenantBlockChain
 	}
-	eth.blockchain, err = newBlockChainFunc(chainDb, cacheConfig, chainConfig, eth.engine, vmConfig, eth.shouldPreserve, &config.TxLookupLimit, &config.QuorumChainConfig)
+	eth.Blockchain, err = newBlockChainFunc(chainDb, cacheConfig, chainConfig, eth.engine, vmConfig, eth.shouldPreserve, &config.TxLookupLimit, &config.QuorumChainConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -274,15 +274,15 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	// Rewind the chain in case of an incompatible config upgrade.
 	if compat, ok := genesisErr.(*params.ConfigCompatError); ok {
 		log.Warn("Rewinding chain to upgrade configuration", "err", compat)
-		eth.blockchain.SetHead(compat.RewindTo)
+		eth.Blockchain.SetHead(compat.RewindTo)
 		rawdb.WriteChainConfig(chainDb, genesisHash, chainConfig)
 	}
-	eth.bloomIndexer.Start(eth.blockchain)
+	eth.bloomIndexer.Start(eth.Blockchain)
 
 	if config.TxPool.Journal != "" {
 		config.TxPool.Journal = stack.ResolvePath(config.TxPool.Journal)
 	}
-	eth.txPool = core.NewTxPool(config.TxPool, chainConfig, eth.blockchain)
+	eth.Txpool = core.NewTxPool(config.TxPool, chainConfig, eth.Blockchain)
 
 	// Permit the downloader to use the trie cache allowance during fast sync
 	cacheLimit := cacheConfig.TrieCleanLimit + cacheConfig.TrieDirtyLimit + cacheConfig.SnapshotLimit
@@ -324,8 +324,8 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 		}
 		if eth.handler, err = newQLightClientHandler(&handlerConfig{
 			Database:           chainDb,
-			Chain:              eth.blockchain,
-			TxPool:             eth.txPool,
+			Chain:              eth.Blockchain,
+			TxPool:             eth.Txpool,
 			Network:            config.NetworkId,
 			Sync:               config.SyncMode,
 			BloomCache:         uint64(cacheLimit),
@@ -343,12 +343,12 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 		if eth.qlightTokenHolder != nil {
 			eth.qlightTokenHolder.SetPeerUpdater(eth.handler.peers)
 		}
-		eth.blockchain.SetPrivateStateRootHashValidator(clientCache)
+		eth.Blockchain.SetPrivateStateRootHashValidator(clientCache)
 	} else {
 		if eth.handler, err = newHandler(&handlerConfig{
 			Database:          chainDb,
-			Chain:             eth.blockchain,
-			TxPool:            eth.txPool,
+			Chain:             eth.Blockchain,
+			TxPool:            eth.Txpool,
 			Network:           config.NetworkId,
 			Sync:              config.SyncMode,
 			BloomCache:        uint64(cacheLimit),
@@ -368,8 +368,8 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 			}
 			if eth.qlightServerHandler, err = newQLightServerHandler(&handlerConfig{
 				Database:                 chainDb,
-				Chain:                    eth.blockchain,
-				TxPool:                   eth.txPool,
+				Chain:                    eth.Blockchain,
+				TxPool:                   eth.Txpool,
 				Network:                  config.NetworkId,
 				Sync:                     config.SyncMode,
 				BloomCache:               uint64(cacheLimit),
@@ -378,8 +378,8 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 				AuthorizationList:        config.AuthorizationList,
 				RaftMode:                 config.RaftMode,
 				Engine:                   eth.engine,
-				authProvider:             qlight.NewAuthProvider(eth.blockchain.PrivateStateManager(), authManProvider),
-				privateBlockDataResolver: qlight.NewPrivateBlockDataResolver(eth.blockchain.PrivateStateManager(), private.P),
+				authProvider:             qlight.NewAuthProvider(eth.Blockchain.PrivateStateManager(), authManProvider),
+				privateBlockDataResolver: qlight.NewPrivateBlockDataResolver(eth.Blockchain.PrivateStateManager(), private.P),
 			}); err != nil {
 				return nil, err
 			}
@@ -387,7 +387,7 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	}
 
 	eth.miner = miner.New(eth, &config.Miner, chainConfig, eth.EventMux(), eth.engine, eth.isLocalBlock)
-	eth.miner.SetExtra(makeExtraData(config.Miner.ExtraData, eth.blockchain.Config().IsQuorum))
+	eth.miner.SetExtra(makeExtraData(config.Miner.ExtraData, eth.Blockchain.Config().IsQuorum))
 
 	// Quorum
 	hexNodeId := fmt.Sprintf("%x", crypto.FromECDSAPub(&stack.GetNodeKey().PublicKey)[1:])
@@ -532,17 +532,17 @@ func (s *Ethereum) APIs() []rpc.API {
 	// Append all the local APIs and return
 	apis = append(apis, []rpc.API{
 		{
-			Namespace: "eth",
+			Namespace: "Eth",
 			Version:   "1.0",
 			Service:   NewPublicEthereumAPI(s),
 			Public:    true,
 		}, {
-			Namespace: "eth",
+			Namespace: "Eth",
 			Version:   "1.0",
 			Service:   NewPublicMinerAPI(s),
 			Public:    true,
 		}, {
-			Namespace: "eth",
+			Namespace: "Eth",
 			Version:   "1.0",
 			Service:   downloader.NewPublicDownloaderAPI(s.handler.downloader, s.eventMux),
 			Public:    true,
@@ -552,7 +552,7 @@ func (s *Ethereum) APIs() []rpc.API {
 			Service:   NewPrivateMinerAPI(s),
 			Public:    false,
 		}, {
-			Namespace: "eth",
+			Namespace: "Eth",
 			Version:   "1.0",
 			Service:   filters.NewPublicFilterAPI(s.APIBackend, false, 5*time.Minute),
 			Public:    true,
@@ -580,7 +580,7 @@ func (s *Ethereum) APIs() []rpc.API {
 }
 
 func (s *Ethereum) ResetWithGenesisBlock(gb *types.Block) {
-	s.blockchain.ResetWithGenesisBlock(gb)
+	s.Blockchain.ResetWithGenesisBlock(gb)
 }
 
 func (s *Ethereum) Etherbase() (eb common.Address, err error) {
@@ -700,7 +700,7 @@ func (s *Ethereum) StartMining(threads int) error {
 		s.lock.RLock()
 		price := s.gasPrice
 		s.lock.RUnlock()
-		s.txPool.SetGasPrice(price)
+		s.Txpool.SetGasPrice(price)
 
 		// Configure the local mining address
 		eb, err := s.Etherbase()
@@ -743,8 +743,8 @@ func (s *Ethereum) IsMining() bool      { return s.miner.Mining() }
 func (s *Ethereum) Miner() *miner.Miner { return s.miner }
 
 func (s *Ethereum) AccountManager() *accounts.Manager  { return s.accountManager }
-func (s *Ethereum) BlockChain() *core.BlockChain       { return s.blockchain }
-func (s *Ethereum) TxPool() *core.TxPool               { return s.txPool }
+func (s *Ethereum) BlockChain() *core.BlockChain       { return s.Blockchain }
+func (s *Ethereum) TxPool() *core.TxPool               { return s.Txpool }
 func (s *Ethereum) EventMux() *event.TypeMux           { return s.eventMux }
 func (s *Ethereum) Engine() consensus.Engine           { return s.engine }
 func (s *Ethereum) ChainDb() ethdb.Database            { return s.chainDb }
@@ -756,12 +756,12 @@ func (s *Ethereum) BloomIndexer() *core.ChainIndexer   { return s.bloomIndexer }
 
 // Quorum
 // adds quorum specific protocols to the Protocols() function which in the associated upstream geth version returns
-// only one subprotocol, "eth", and the supported versions of the "eth" protocol.
-// Quorum uses the eth service to run configurable consensus protocols, e.g. istanbul. Thru release v20.10.0
-// the "eth" subprotocol would be replaced with a modified subprotocol, e.g. "istanbul/99" which would contain all the "eth"
+// only one subprotocol, "Eth", and the supported versions of the "Eth" protocol.
+// Quorum uses the Eth service to run configurable consensus protocols, e.g. istanbul. Thru release v20.10.0
+// the "Eth" subprotocol would be replaced with a modified subprotocol, e.g. "istanbul/99" which would contain all the "Eth"
 // messages + the istanbul message and be communicated over the consensus specific subprotocol ("istanbul"), and
-// not over "eth".
-// Now the eth service supports multiple protocols, e.g. "eth" and an optional consensus
+// not over "Eth".
+// Now the Eth service supports multiple protocols, e.g. "Eth" and an optional consensus
 // protocol, e.g. "istanbul/100".
 // /Quorum
 
@@ -779,7 +779,7 @@ func (s *Ethereum) Protocols() []p2p.Protocol {
 	}
 
 	// /Quorum
-	// add additional quorum consensus protocol if set and if not set to "eth", e.g. istanbul
+	// add additional quorum consensus protocol if set and if not set to "Eth", e.g. istanbul
 	if quorumConsensusProtocolName != "" && quorumConsensusProtocolName != eth.ProtocolName {
 		quorumProtos := s.quorumConsensusProtocols((*ethHandler)(s.handler), s.networkID, s.ethDialCandidates)
 		protos = append(protos, quorumProtos...)
@@ -797,7 +797,7 @@ func (s *Ethereum) QProtocols() []p2p.Protocol {
 // Start implements node.Lifecycle, starting all internal goroutines needed by the
 // Ethereum protocol implementation.
 func (s *Ethereum) Start() error {
-	eth.StartENRUpdater(s.blockchain, s.p2pServer.LocalNode())
+	eth.StartENRUpdater(s.Blockchain, s.p2pServer.LocalNode())
 
 	// Start the bloom bits servicing goroutines
 	s.startBloomHandlers(params.BloomBitsBlocks)
@@ -841,9 +841,9 @@ func (s *Ethereum) Stop() error {
 	// Then stop everything else.
 	s.bloomIndexer.Close()
 	close(s.closeBloomHandler)
-	s.txPool.Stop()
+	s.Txpool.Stop()
 	s.miner.Stop()
-	s.blockchain.Stop()
+	s.Blockchain.Stop()
 	s.engine.Close()
 	rawdb.PopUncleanShutdownMarker(s.chainDb)
 	s.chainDb.Close()
@@ -861,7 +861,7 @@ func (s *Ethereum) CalcGasLimit(block *types.Block) uint64 {
 }
 
 // (Quorum)
-// ConsensusServicePendingLogsFeed returns an event.Feed.  When the consensus protocol does not use eth.worker (e.g. raft), the event.Feed should be used to send logs from transactions included in the pending block
+// ConsensusServicePendingLogsFeed returns an event.Feed.  When the consensus protocol does not use Eth.worker (e.g. raft), the event.Feed should be used to send logs from transactions included in the pending block
 func (s *Ethereum) ConsensusServicePendingLogsFeed() *event.Feed {
 	return s.consensusServicePendingLogsFeed
 }
