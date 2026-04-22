@@ -427,7 +427,7 @@ func (sb *HotStuffBackend) LastProposal() hottypes.Proposal {
 
 // BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
 func (sb *HotStuffBackend) BuildProposal(parentHash common.Hash, number *big.Int) (hottypes.Proposal, error) {
-	// проверяем наличие транзакций в пуле
+	//// проверяем наличие транзакций в пуле
 	pendingTxCount, _ := sb.TxPool.Stats()
 	if pendingTxCount == 0 {
 		return nil, fmt.Errorf("no pending transactions")
