@@ -3,45 +3,45 @@ package common
 import "errors"
 
 var (
-	// ErrInvalidProposal возвращается когда блок не корректный по правилам клиента.
+	// ErrInvalidProposal is returned when the block is invalid according to client rules.
 	ErrInvalidProposal = errors.New("invalid proposal")
 
-	// ErrUnknownBlock возвращается когда указанного блока не существует в локальной цепочке.
+	// ErrUnknownBlock is returned when the specified block does not exist in the local chain.
 	ErrUnknownBlock = errors.New("unknown block")
 
-	// ErrInvalidDifficulty возвращается если поле difficulty для HotStuff блока не равен 1
-	// (значение 1 используется как заглушка для совместимости с EVM)
+	// ErrInvalidDifficulty is returned if the difficulty field for a HotStuff block is not 1
+	// (value 1 is used as a placeholder for EVM compatibility).
 	ErrInvalidDifficulty = errors.New("invalid difficulty")
 
-	// ErrInvalidMixDigest возвращается если полю mixDigest блока не присвоена заглушка.
+	// ErrInvalidMixDigest is returned if the block's mixDigest field does not have the placeholder assigned.
 	ErrInvalidMixDigest = errors.New("invalid HotStuff mix digest")
 
-	// ErrInvalidNonce возвращается если полю nonce блока не присвоена заглушка.
+	// ErrInvalidNonce is returned if the block's nonce field does not have the placeholder assigned.
 	ErrInvalidNonce = errors.New("invalid nonce")
 
-	// ErrInvalidUncleHash возвращается если список дядей блока не пустой.
+	// ErrInvalidUncleHash is returned if the block's uncle list is not empty.
 	ErrInvalidUncleHash = errors.New("non empty uncle hash")
 
-	// ErrMismatchTxhashes когда Merkle Root Hash указанный в заголовке блока не соответствует вычисленному.
+	// ErrMismatchTxhashes is returned when the Merkle Root Hash specified in the block header does not match the computed one.
 	ErrMismatchTxhashes = errors.New("mismatch transactions hashes")
 
-	// Возвращается когда при сборе голосов, валидатор получает голос который уже добавлен в агрегат
+	// ErrAlreadyVoted is returned when, during vote collection, a validator receives a vote that has already been added to the aggregate.
 	ErrAlreadyVoted = errors.New("already voted")
 
-	// ErrExistingSlot возвращается при попытке вставки слота на место где уже есть слот.
-	// (если QC валидный но блок другой то это означает то что атака византийских отказов
-	// была проведена успешно и сеть скомпрометирована).
+	// ErrExistingSlot is returned when attempting to insert a slot into a position where a slot already exists.
+	// (if the QC is valid but the block is different, this means that a Byzantine fault attack
+	// has been successful and the network is compromised).
 	ErrExistingSlot = errors.New("existing QC on view number")
 
-	// ErrNotExistingSlot возвращается при попытке получения или обновления не существующего слота.
+	// ErrNotExistingSlot is returned when attempting to retrieve or update a non-existent slot.
 	ErrNotExistingSlot = errors.New("existing not QC on view number")
 
-	// ErrEmptyDB возвращается если в горячем хранилище нету слотов.
+	// ErrEmptyDB is returned when there are no slots in the hot storage.
 	ErrEmptyDB = errors.New("empty database")
 
-	// ErrInvalidChain возвращается при нарушении требуемой консенсусом структуры блок-чейна.
+	// ErrInvalidChain is returned when the blockchain structure required by consensus is violated.
 	ErrInvalidChain = errors.New("invalid chain")
 
-	// ErrDecodeFailed возвращается при ошибке декодироавния сообщения.
+	// ErrDecodeFailed is returned when there is an error decoding a message.
 	ErrDecodeFailed = errors.New("fail to decode HotStuff message")
 )

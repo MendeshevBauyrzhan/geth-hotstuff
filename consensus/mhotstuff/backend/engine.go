@@ -12,9 +12,9 @@ import (
 	"github.com/ethereum/go-ethereum/trie"
 )
 
-// Методы ниже не нужны для работы протокола HotStuff.
-// Они реализованы исключительно для соответствия интерфейсу Engine Geth.
-// Реализации являются безопасной заглушкой (no-op)
+// The methods below are not required for the HotStuff protocol to function.
+// They are implemented solely to satisfy the Geth Engine interface.
+// Implementations are safe no-ops.
 
 func (sb *HotStuffBackend) Author(header *types.Header) (common.Address, error) {
 	return common.Address{}, nil

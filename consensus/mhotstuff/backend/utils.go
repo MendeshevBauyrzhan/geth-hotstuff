@@ -12,7 +12,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-// getAddressesFromStaticNodes извлекает Ethereum адреса из static-nodes.json
+// getAddressesFromStaticNodes extracts Ethereum addresses from static-nodes.json
 func getAddressesFromStaticNodes(nodeDir string) ([]common.Address, error) {
 	staticNodesPath := filepath.Join(nodeDir, "geth", "static-nodes.json")
 
@@ -30,7 +30,7 @@ func getAddressesFromStaticNodes(nodeDir string) ([]common.Address, error) {
 	for _, enode := range enodes {
 		addr, err := extractAddressFromEnode(enode)
 		if err != nil {
-			continue // пропускаем ошибочные enode
+			continue // skip invalid enodes
 		}
 		addresses = append(addresses, addr)
 	}
@@ -39,31 +39,31 @@ func getAddressesFromStaticNodes(nodeDir string) ([]common.Address, error) {
 }
 
 func extractAddressFromEnode(enode string) (common.Address, error) {
-	// Убираем префикс "enode://"
+	// Remove "enode://" prefix
 	trimmed := strings.TrimPrefix(enode, "enode://")
 
-	// Находим '@'
+	// Find '@'
 	atIndex := strings.Index(trimmed, "@")
 	if atIndex == -1 {
 		return common.Address{}, fmt.Errorf("invalid enode format")
 	}
 
-	// Извлекаем публичный ключ (128 hex символов = 64 байта)
+	// Extract public key (128 hex characters = 64 bytes)
 	pubkeyHex := trimmed[:atIndex]
 	if len(pubkeyHex) != 128 {
 		return common.Address{}, fmt.Errorf("invalid pubkey length: %d", len(pubkeyHex))
 	}
 
-	// Декодируем hex в байты (64 байта координат)
+	// Decode hex to bytes (64 bytes of coordinates)
 	pubkeyBytes, err := hex.DecodeString(pubkeyHex)
 	if err != nil {
 		return common.Address{}, err
 	}
 
-	// Восстанавливаем полный публичный ключ (добавляем байт 0x04)
+	// Reconstruct full public key (add 0x04 byte)
 	fullPubkey := append([]byte{0x04}, pubkeyBytes...)
 
-	// Парсим как secp256k1 ключ
+	// Parse as secp256k1 key
 	pubkey, err := crypto.UnmarshalPubkey(fullPubkey)
 	if err != nil {
 		return common.Address{}, err

@@ -1,38 +1,37 @@
 package crypto
 
-// Crypter определяет контракт для данных, участвующих в криптографических операциях.
+// Crypter defines the contract for data involved in cryptographic operations.
 type Crypter interface {
-	// Domain возвращает пространство подписей сообщения.
+	// Domain returns the signature domain of the message.
 	Domain() Domain
-	// BytesForCrypter возвращает сериализованное представление сообщения.
+	// BytesForCrypter returns the serialized representation of the message.
 	BytesForCrypter() ([]byte, error)
 }
 
-// Signature интерфейс подписи.
+// Signature is the signature interface.
 type Signature interface {
-	// Compress возвращает сериализованное представление подписи.
+	// Compress returns the serialized representation of the signature.
 	Compress() ([]byte, error)
-	// Uncompress восстанавливает подпись из сжатого представления.
+	// Uncompress restores the signature from a compressed representation.
 	Uncompress([]byte) error
 }
 
-// Key интерфейс ключа (секретного или пу
-// бличного).
+// Key is the key interface (secret or public).
 type Key interface {
-	// Compress возвращает сериализованное представление ключа.
+	// Compress returns the serialized representation of the key.
 	Compress() ([]byte, error)
-	// Uncompress восстанавливает подпись из сжатого представления.
+	// Uncompress restores the signature from a compressed representation.
 	Uncompress([]byte) error
 }
 
-// CryptoProvider интерфейс схемы подписания с поддержкой агрегации подписей.
+// CryptoProvider is the interface for a signing scheme with signature aggregation support.
 type CryptoProvider interface {
-	// Sign подписывает сообщение секретным ключом.
+	// Sign signs a message with the secret key.
 	Sign(msg Crypter, sk Key) (Signature, error)
-	// Verify верифицирует подпись публичным ключом.
+	// Verify verifies the signature with the public key.
 	Verify(msg Crypter, sig Signature, pk Key) (bool, error)
-	// Aggregate добавляет подпись к агрегату.
+	// Aggregate adds a signature to the aggregate.
 	Aggregate(aggregate Signature, srs Signature) error
-	// AggregateVerify верифицирует агрегат множеством публичных ключей.
+	// AggregateVerify verifies an aggregate with multiple public keys.
 	AggregateVerify(msg Crypter, sigs Signature, pks ...Key) (bool, error)
 }

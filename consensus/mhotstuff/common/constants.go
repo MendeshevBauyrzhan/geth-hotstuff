@@ -9,19 +9,19 @@ import (
 )
 
 var (
-	// заглушка для поля MixDigest блока
+	// placeholder for the block's MixDigest field
 	HotStuffDigest = sha256.Sum256([]byte("HotStuff"))
-	// заглушка для поля текущей слонжности блока
+	// placeholder for the block's current difficulty field
 	DefaultDifficulty = big.NewInt(1)
-	// заглушка для хэша дядушек блока
+	// placeholder for the block's uncle hash
 	NilUncleHash = types.CalcUncleHash(nil)
-	// заглушка для поля nonce блока
+	// placeholder for the block's nonce field
 	EmptyBlockNonce = types.BlockNonce{}
-	// хэш пустого ввода
+	// hash of empty input
 	EmptyInputHash = common.HexToHash("0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470")
 )
 
 const (
-	// код сообщения протокола HotStuff
+	// message code for the HotStuff protocol
 	HotStuffMsgCode = 0x00
 )

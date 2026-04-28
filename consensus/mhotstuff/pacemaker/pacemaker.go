@@ -16,21 +16,21 @@ import (
 	blst "github.com/supranational/blst/bindings/go"
 )
 
-// HotStuffPacemaker реализует Pacemaker.
+// HotStuffPacemaker implements Pacemaker.
 type HotStuffPacemaker struct {
-	// бэкенд
+	// backend
 	*backend.HotStuffBackend
-	// дескриптор подписки на событие консенсусных сообщений
+	// subscription handle for consensus message events
 	msgevent *event.TypeMuxSubscription
 
-	// номер раунда
+	// round number
 	currentView uint64
-	// номер раунда где расположен RoundSlot создающий прогресс
+	// round number where the RoundSlot that creates progress is located
 	lastView   uint64
 	isProgress bool
 	mu         sync.Mutex
 
-	// PREPARE, PRE-COMMIT, COMMIT слоты
+	// PREPARE, PRE-COMMIT, COMMIT slots
 	commitSlot    *hottypes.RoundSlot
 	prepareSlot   *hottypes.RoundSlot
 	precommitSlot *hottypes.RoundSlot
@@ -38,32 +38,32 @@ type HotStuffPacemaker struct {
 	precommitMu   sync.RWMutex
 	prepareMU     sync.RWMutex
 
-	// копии состояния для быстрой проверки двойных трат
-	// и валидности транзакций
+	// state copies for fast verification of double spends
+	// and transaction validity
 	precommitState *state.StateDB
 	prepareState   *state.StateDB
 
-	// каналы передачи таймаута валидатора и лидера
+	// channels for validator and leader timeout
 	roundCh chan struct{}
-	// методы схемы подписания и агрегации BLS
+	// BLS signing and aggregation scheme methods
 	bls crypto.BLS
 
-	// контекст Pacemaker
+	// Pacemaker context
 	pacemakerCtx context.Context
-	// функция отмены контекста
+	// context cancel function
 	pacemakerCancel context.CancelFunc
-	// группа ожидания
+	// wait group
 	wg sync.WaitGroup
 
-	// количество таймаутов произошедших подряд
+	// number of consecutive timeouts that have occurred
 	timeoutCount uint64
-	// таймер
+	// timer
 	timeChan <-chan time.Time
 
-	// отображение номеров раундов на голоса за этот раунд
+	// mapping of round numbers to votes for that round
 	vm   map[uint64]*VoteSlot
 	vmMu sync.RWMutex
-	// таймауты лидера
+	// leader timeouts
 	timeoutLiederCount atomic.Uint64
 }
 
@@ -120,7 +120,7 @@ func (hp *HotStuffPacemaker) setPrecommitSlot(rs *hottypes.RoundSlot) {
 	hp.precommitSlot = rs
 }
 
-// NewHotStuffPacemaker создает новый HotStuffPacemaker.
+// NewHotStuffPacemaker creates a new HotStuffPacemaker.
 func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
 	return &HotStuffPacemaker{
 		HotStuffBackend: bc,
@@ -129,48 +129,48 @@ func NewHotStuffPacemaker(bc *backend.HotStuffBackend) *HotStuffPacemaker {
 	}
 }
 
-// computeTimeout вычисляет таймаут для текущего раунда.
+// computeTimeout calculates the timeout for the current round.
 func (hp *HotStuffPacemaker) computeTimeout() time.Duration {
-	// базовый таймаут = минимальный + прибавка на валидатора * количество валидаторов
+	// base timeout = minimum + increment per validator * number of validators
 	base := hp.MinTimeout + time.Duration(len(hp.Validators.IndexToVal))*hp.DeltaTimeout
-	// экспоненциальное увеличение в зависимости от количества таймаутов произошедших подряд
+	// exponential increase depending on the number of consecutive timeouts
 	base = base * (1 << hp.timeoutCount)
-	// количество таймаутов не может быть больше 30
-	// так как иначе произойдет переполнение uint64
+	// the number of timeouts cannot exceed 30
+	// otherwise uint64 overflow would occur
 	if hp.timeoutCount > 30 {
 		hp.timeoutCount = 30
 	}
-	// проверка на превышение максимального таймаута
+	// check for exceeding the maximum timeout
 	if base > hp.MaxTimeout {
 		base = hp.MaxTimeout
 	}
 	return base
 }
 
-// sendVote отправляет голос за блок лидеру.
+// sendVote sends a vote for the block to the leader.
 func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot) error {
-	// не отправляем голос самому себе
-	liederIndex := hp.Validators.CalcProposer(viewNumber)
-	if liederIndex == hp.Self {
+	// do not send a vote to ourselves
+	leaderIndex := hp.Validators.CalcProposer(viewNumber)
+	if leaderIndex == hp.Self {
 		return nil
 	}
-	// инициализируем сообщение
+	// initialize message
 	msg := &hottypes.Message{
-		// тип сообщения - голос
+		// message type - vote
 		Dom: crypto.DomainVote,
-		// голосуем за слот на PREPARE
+		// vote for the slot in PREPARE
 		Content:        &hottypes.Vote{BlockHash: rs.BlockHash, PreviousViewNumber: rs.UsedViewNumber},
 		UsedViewNumber: viewNumber,
 		QC:             rs.QC,
 		ValIndex:       hp.Self,
 	}
-	// подписываем сообщение
+	// sign the message
 	sig, err := hp.bls.Sign(msg, hp.SecretKey)
 	if err != nil {
 		hp.Logger.Warn("Cannot sign vote", "err", err)
 		return err
 	}
-	// сохраняем сжатое представление подписи
+	// save compressed signature representation
 	sigBytes, _ := sig.Compress()
 	msg.Signature = make([]byte, len(sigBytes))
 	copy(msg.Signature, sigBytes)
@@ -178,26 +178,26 @@ func (hp *HotStuffPacemaker) sendVote(viewNumber uint64, rs *hottypes.RoundSlot)
 	if err != nil {
 		hp.Logger.Warn("Cannot encode vote", "err", err)
 	}
-	// отправка лидеру
-	if err = hp.SendPeer(hp.Validators.GetByIndex(liederIndex), data); err != nil {
+	// send to leader
+	if err = hp.SendPeer(hp.Validators.GetByIndex(leaderIndex), data); err != nil {
 		return err
 	}
 	return nil
 }
 
-// VerifyQC валидирует QC.
+// VerifyQC verifies the QC.
 func (hp *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
-	// отсекаем повторяющихся валидаторов
+	// filter duplicate validators
 	signers := make(map[uint64]struct{})
 	for _, v := range qc.ValIndexes {
 		signers[v] = struct{}{}
 	}
-	// выходим если количество подписей не равно кворуму
+	// exit if the number of signatures is not equal to the quorum
 	if uint64(len(signers)) != 2*hp.F()+1 {
 		return false, fmt.Errorf("not enough signers %d", len(signers))
 	}
-	// проверяем наличие в списке указанных валидаторов
-	// и формируем список публичных ключей
+	// check for the presence of the specified validators in the list
+	// and build the list of public keys
 	publicKeys := make([]crypto.Key, 0, 2*hp.F()+1)
 	for _, v := range qc.ValIndexes {
 		pk := hp.Validators.GetByIndex(v)
@@ -206,14 +206,14 @@ func (hp *HotStuffPacemaker) VerifyQC(qc *hottypes.QC) (bool, error) {
 		}
 		publicKeys = append(publicKeys, crypto.Key(&pk.PublicKey))
 	}
-	// извлечение подписи из сжатого представления
+	// extract signature from compressed representation
 	var sig crypto.P2Affine
 	sig.Signature = new(blst.P2Affine)
 	err := sig.Uncompress(qc.Signature)
 	if err != nil {
 		return false, err
 	}
-	// верификация
+	// verify
 	verify, err := hp.bls.AggregateVerify(qc, &sig, publicKeys...)
 	if err != nil {
 		return false, err

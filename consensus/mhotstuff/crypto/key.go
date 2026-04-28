@@ -10,22 +10,22 @@ import (
 	blst "github.com/supranational/blst/bindings/go"
 )
 
-// keyStore интерфейс хранилища ключей
+// keyStore is the key storage interface
 type keyStore interface {
-	// GetKey дешифрует и возвращает ключ.
+	// GetKey decrypts and returns the key.
 	GetKey(filename string, auth string) (*SecretKey, error)
-	// StoreKey шифрует и записывает ключ.
+	// StoreKey encrypts and writes the key.
 	StoreKey(filename string, k *SecretKey, auth string) error
-	// JoinPath формирует абсолютный путь к хранилищу ключей.
+	// JoinPath builds the absolute path to the key store.
 	JoinPath(filename string) string
 }
 
-// plainKeyJSON JSON object для записи ключа в хранилище
+// plainKeyJSON is the JSON object for writing a key to storage
 type plainKeyJSON struct {
 	PrivateKey string `json:"privatekey"`
 }
 
-// encryptedKeyJSON JSON object получаемое при чтении шифрованного ключа из хранилища
+// encryptedKeyJSON is the JSON object obtained when reading an encrypted key from storage
 type encryptedKeyJSON struct {
 	Crypto CryptoJSON `json:"crypto"`
 }
@@ -51,7 +51,7 @@ func (k *SecretKey) UnmarshalJSON(j []byte) (err error) {
 		return err
 	}
 
-	// восстанавливаем секретный ключ из string
+	// restore secret key from string
 	sk, err := DeriveSecretKeyFromString(keyJSON.PrivateKey)
 	if err != nil {
 		return err
@@ -61,7 +61,7 @@ func (k *SecretKey) UnmarshalJSON(j []byte) (err error) {
 	return nil
 }
 
-// newKey генерирует новый секретный ключ
+// newKey generates a new secret key
 func newKey(rand io.Reader) (*SecretKey, error) {
 	seed := make([]byte, 32)
 	if _, err := io.ReadFull(rand, seed); err != nil {
@@ -70,7 +70,7 @@ func newKey(rand io.Reader) (*SecretKey, error) {
 	return &SecretKey{blst.KeyGen(seed)}, nil
 }
 
-// storeNewKey сохраняет ключ в хранилище ключей
+// storeNewKey saves the key to the key store
 func storeNewKey(ks keyStore, rand io.Reader, auth string) (*SecretKey, error) {
 	key, err := newKey(rand)
 	if err != nil {
@@ -83,16 +83,16 @@ func storeNewKey(ks keyStore, rand io.Reader, auth string) (*SecretKey, error) {
 	return key, err
 }
 
-// writeKeyFile атомарно записывает файл с ключами в указанную директорию.
+// writeKeyFile atomically writes a key file to the specified directory.
 func writeKeyFile(file string, content []byte) error {
-	// создаём временный файл
+	// create a temporary file
 	tmp, err := os.CreateTemp(filepath.Dir(file), "tmp-"+filepath.Base(file))
 	if err != nil {
 		return fmt.Errorf("failed to create temp file: %w", err)
 	}
 	tmpName := tmp.Name()
 
-	// гарантированное закрытие и удаление файла
+	// guaranteed closure and deletion of the file
 	defer func() {
 		tmp.Close()
 		if err != nil {
@@ -100,22 +100,22 @@ func writeKeyFile(file string, content []byte) error {
 		}
 	}()
 
-	// запись данных в временный файл
+	// write data to the temporary file
 	if _, err = tmp.Write(content); err != nil {
 		return fmt.Errorf("failed to write temp file: %w", err)
 	}
 
-	// записываем временный файл в диск
+	// write the temporary file to disk
 	if err = tmp.Sync(); err != nil {
 		return fmt.Errorf("failed to sync temp file: %w", err)
 	}
 
-	// закрываем файл
+	// close the file
 	if err = tmp.Close(); err != nil {
 		return fmt.Errorf("failed to close temp file: %w", err)
 	}
 
-	// переименовываем файл
+	// rename the file
 	if err = os.Rename(tmpName, file); err != nil {
 		os.Remove(tmpName)
 		return fmt.Errorf("failed to rename temp file: %w", err)

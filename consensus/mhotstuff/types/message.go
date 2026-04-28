@@ -10,31 +10,31 @@ import (
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// Message описывает структуру сообщения.
+// Message describes the message structure.
 type Message struct {
-	// код сообщения
+	// message code
 	Dom crypto.Domain
-	// часть сообщения зависящая от кода
+	// part of the message depending on the code
 	Content interface{}
-	// раунд консенсуса
+	// consensus round
 	UsedViewNumber uint64
-	// сертификат кворума
+	// quorum certificate
 	QC *QC
-	// индекс валидатора
+	// validator index
 	ValIndex uint64
-	// сжатое представление подписи валидатора
+	// compressed representation of the validator's signature
 	Signature []byte
 }
 
 func (m *Message) EncodeRLP(writer io.Writer) error {
-	// извлекаем блок или голос исходя из кода сообщения
+	// extract block or vote based on the message code
 	switch m.Content.(type) {
 	case *ProposeBlock:
-		// если был предложен блок то вычисляем его хэш
+		// if a block was proposed, compute its hash
 		content := m.Content.(*ProposeBlock).Proposal.(*types.Block)
 		return rlp.Encode(writer, []interface{}{uint8(m.Dom), content, m.UsedViewNumber, m.ValIndex, m.Signature, m.QC})
 	case *Vote:
-		// если это голос за блока то его хэш уже содержиться в сообщений
+		// if this is a vote for a block, its hash is already contained in the message
 		content := m.Content.(*Vote)
 		return rlp.Encode(writer, []interface{}{uint8(m.Dom), content, m.UsedViewNumber, m.ValIndex, m.Signature, m.QC})
 	}
@@ -95,37 +95,37 @@ func (m *Message) DecodeRLP(stream *rlp.Stream) error {
 	return stream.ListEnd()
 }
 
-// Domain возвращает код сообщения.
+// Domain returns the message code.
 func (m *Message) Domain() crypto.Domain {
 	return m.Dom
 }
 
-// BytesForCrypter возвращает сериализованное представление сообщения.
+// BytesForCrypter returns the serialized representation of the message.
 func (m *Message) BytesForCrypter() ([]byte, error) {
 	var hash common.Hash
 	switch m.Content.(type) {
 	case *ProposeBlock:
-		// если был предложен блок то вычисляем его хэш
+		// if a block was proposed, compute its hash
 		blockHash := m.Content.(*ProposeBlock).Proposal.Hash()
 		hash = crypto.RLPHash([]interface{}{blockHash, m.UsedViewNumber})
 	case *Vote:
-		// если это голос за блока то его хэш уже содержиться в сообщений
+		// if this is a vote for a block, its hash is already contained in the message
 		vote := m.Content.(*Vote)
 		hash = crypto.RLPHash([]interface{}{vote.PreviousViewNumber, vote.BlockHash})
 	}
 	return hash[:], nil
 }
 
-// ProposeBlock сообщение предложения блока лидером.
+// ProposeBlock block proposal message from the leader.
 type ProposeBlock struct {
-	// предложение
+	// proposal
 	Proposal Proposal
 }
 
-// Vote голос валидатора за блок.
+// Vote validator's vote for a block.
 type Vote struct {
-	// номер раунда блока
+	// round number of the block
 	PreviousViewNumber uint64
-	// хэш блока
+	// block hash
 	BlockHash common.Hash
 }

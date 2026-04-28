@@ -13,7 +13,7 @@ import (
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// ключи БД
+// database keys
 const (
 	rsViewPrefix     = "rs:view"
 	CommitViewKey    = "rs:commit"
@@ -21,23 +21,23 @@ const (
 	PrecommitViewKey = "rs:precommit"
 )
 
-// QCStorage хранит цепочку слотов раундов.
+// QCStorage stores the chain of round slots.
 type QCStorage struct {
-	// хранилище для последних данных
+	// storage for recent data
 	db          ethdb.Database
 	TwoFPlusOne uint64
 }
 
-// NewQCStorage инициализирует хранилище с freezer
+// NewQCStorage initializes the storage with a freezer
 func NewQCStorage(datadir string, genesisHash common.Hash, twoFPlusOne uint64) (*QCStorage, error) {
 	logger := log.New("module", "qcstorage")
 	logger.Info("Initializing QCStorage", "datadir", datadir)
 
-	// путь к LevelDB
+	// path to LevelDB
 	dir := filepath.Join(datadir, "geth", "qcdata")
 	ancientPath := filepath.Join(dir, "ancient")
 
-	// открываем LevelDB
+	// open LevelDB
 	db, err := rawdb.NewLevelDBDatabaseWithFreezer(dir, 128, 2048, ancientPath, "rs", false)
 	if err != nil {
 		return nil, err
@@ -45,9 +45,9 @@ func NewQCStorage(datadir string, genesisHash common.Hash, twoFPlusOne uint64) (
 	qcStorage := &QCStorage{
 		db: db,
 	}
-	// если БД только создана
+	// if the DB has just been created
 	if first, _ := qcStorage.GetSlot(0); first == nil {
-		// RoundSlot для генезис блока
+		// RoundSlot for the genesis block
 		rs := &types.RoundSlot{
 			QC:             types.NewQC(twoFPlusOne),
 			BlockHash:      genesisHash,
@@ -59,7 +59,7 @@ func NewQCStorage(datadir string, genesisHash common.Hash, twoFPlusOne uint64) (
 		if err = qcStorage.SaveSlot(rs); err != nil {
 			return nil, err
 		}
-		// устанавливаем начальные позиции для фаз
+		// set initial positions for phases
 		if err = qcStorage.SetPhase(CommitViewKey, 0); err != nil {
 			return nil, err
 		}
@@ -74,43 +74,43 @@ func NewQCStorage(datadir string, genesisHash common.Hash, twoFPlusOne uint64) (
 	return qcStorage, nil
 }
 
-// Close закрывает БД
+// Close closes the DB
 func (s *QCStorage) Close() error {
 	return s.db.Close()
 }
 
-// encodeUint64 кодирует uint64 в []byte (BigEndian)
+// encodeUint64 encodes uint64 to []byte (BigEndian)
 func encodeUint64(n uint64) []byte {
 	buf := make([]byte, 8)
 	binary.BigEndian.PutUint64(buf, n)
 	return buf
 }
 
-// rsViewKey возвращает ключ записи с указанным номером раунда
+// rsViewKey returns the record key for the specified round number
 func rsViewKey(viewNumber uint64) []byte {
 	return append([]byte(rsViewPrefix), encodeUint64(viewNumber)...)
 }
 
-// PhaseShift осуществляет смену фаз PREPARE, PRE-COMMIT, COMMIT
+// PhaseShift performs the phase shift for PREPARE, PRE-COMMIT, COMMIT
 func (s *QCStorage) PhaseShift(view uint64) error {
-	// слот находящийся на PRE-COMMIT
+	// slot currently in PRE-COMMIT
 	oldPreCommitView, _ := s.db.Get([]byte(PrecommitViewKey))
-	// слот находящийся на PREPARE
+	// slot currently in PREPARE
 	oldPrepareQCView, _ := s.db.Get([]byte(PrepareViewKey))
 	batch := s.db.NewBatch()
-	// новый слот переходит в PREPARE
+	// new slot moves to PREPARE
 	if err := batch.Put([]byte(PrepareViewKey), encodeUint64(view)); err != nil {
 		return err
 	}
-	// слот находившийся в PREPARE переходит на PRE-COMMIT
+	// slot that was in PREPARE moves to PRE-COMMIT
 	if err := batch.Put([]byte(PrecommitViewKey), oldPrepareQCView); err != nil {
 		return err
 	}
-	// слот находившийся в PRE-COMMIT переходит на COMMIT
+	// slot that was in PRE-COMMIT moves to COMMIT
 	if err := batch.Put([]byte(CommitViewKey), oldPreCommitView); err != nil {
 		return err
 	}
-	// запись в БД
+	// write to DB
 	err := batch.Write()
 	if err != nil {
 		return err
@@ -118,23 +118,23 @@ func (s *QCStorage) PhaseShift(view uint64) error {
 	return nil
 }
 
-// HasSlot проверяет наличие слота по заданному раунду.
+// HasSlot checks for the existence of a slot for the given round.
 func (s *QCStorage) HasSlot(viewNumber uint64) bool {
-	// проверяем горячее хранилище
+	// check hot storage
 	if has, _ := s.db.Has(rsViewKey(viewNumber)); has {
 		return true
 	}
 	return false
 }
 
-// SaveSlot сохраняет слот в БД
+// SaveSlot saves a slot to the DB
 func (s *QCStorage) SaveSlot(rs *types.RoundSlot) error {
-	// проверка наличия слота
+	// check for slot existence
 	if s.HasSlot(rs.UsedViewNumber) {
 		return hotcommon.ErrExistingSlot
 	}
 
-	// сохраняем слот
+	// save the slot
 	data, err := rlp.EncodeToBytes(rs)
 	if err != nil {
 		return err
@@ -145,8 +145,8 @@ func (s *QCStorage) SaveSlot(rs *types.RoundSlot) error {
 	return nil
 }
 
-// UpdateSlot обновляет слот
-// (предполагается что слот с указанным номером раунда находиться в горячем хранилище).
+// UpdateSlot updates a slot
+// (it is assumed that the slot with the specified round number is in hot storage).
 func (s *QCStorage) UpdateSlot(rs *types.RoundSlot) error {
 	batch := s.db.NewBatch()
 	if err := batch.Delete(rsViewKey(rs.UsedViewNumber)); err != nil {
@@ -159,12 +159,12 @@ func (s *QCStorage) UpdateSlot(rs *types.RoundSlot) error {
 	return batch.Write()
 }
 
-// Remove удаляет слот из БД.
+// Remove removes a slot from the DB.
 func (s *QCStorage) Remove(view uint64) error {
 	return s.db.Delete(rsViewKey(view))
 }
 
-// RemoveBetween удаляет элементы в интервале (start, end)
+// RemoveBetween removes elements in the interval (start, end)
 func (s *QCStorage) RemoveBetween(start, end uint64) error {
 	batch := s.db.NewBatch()
 	for i := start + 1; i < end; i++ {
@@ -175,11 +175,11 @@ func (s *QCStorage) RemoveBetween(start, end uint64) error {
 	return batch.Write()
 }
 
-// GetSlot возвращает слот по номеру раунда.
+// GetSlot returns the slot for the given round number.
 func (s *QCStorage) GetSlot(viewNumber uint64) (*types.RoundSlot, error) {
 	slot := types.NewRoundSlot(s.TwoFPlusOne)
 	key := rsViewKey(viewNumber)
-	// извлечение из горячего хранилища
+	// retrieve from hot storage
 	if data, err := s.db.Get(key); err == nil {
 		if err := rlp.DecodeBytes(data, &slot); err != nil {
 			return nil, err
@@ -189,21 +189,21 @@ func (s *QCStorage) GetSlot(viewNumber uint64) (*types.RoundSlot, error) {
 	return nil, hotcommon.ErrNotExistingSlot
 }
 
-// SetPhase выполняет смену фазы для одного слота.
+// SetPhase performs a phase shift for a single slot.
 func (s *QCStorage) SetPhase(key string, viewNumber uint64) error {
-	// проверка существования слота
+	// check for slot existence
 	if !s.HasSlot(viewNumber) {
 		return hotcommon.ErrNotExistingSlot
 	}
-	// смена фазы
+	// phase shift
 	return s.db.Put([]byte(key), encodeUint64(viewNumber))
 }
 
-// GetPhaseSlot возвращает слот который находиться в заданной фазе.
+// GetPhaseSlot returns the slot that is in the specified phase.
 func (s *QCStorage) GetPhaseSlot(key string) *types.RoundSlot {
-	// получение viewNumber где находиться слот в указанной фазе
+	// get viewNumber where the slot is in the specified phase
 	if view, err := s.db.Get([]byte(key)); err == nil {
-		// чтение слота из БД
+		// read slot from DB
 		if slot, err := s.GetSlot(binary.BigEndian.Uint64(view)); err == nil {
 			return slot
 		}
@@ -211,12 +211,12 @@ func (s *QCStorage) GetPhaseSlot(key string) *types.RoundSlot {
 	return nil
 }
 
-// GetNextSlot возвращает следующий слот после слота который находиться по заданному номеру раунда.
+// GetNextSlot returns the next slot after the slot at the given round number.
 func (s *QCStorage) GetNextSlot(view uint64) *types.RoundSlot {
-	// итератор БД
+	// DB iterator
 	it := s.db.NewIterator([]byte(rsViewPrefix), encodeUint64(view))
 	defer it.Release()
-	// получение следующего элемента
+	// get the next element
 	if !it.Next() {
 		return nil
 	}

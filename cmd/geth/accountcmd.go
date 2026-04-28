@@ -112,7 +112,6 @@ Print a short summary of all accounts`,
 					utils.KeyStoreDirFlag,
 					utils.PasswordFileFlag,
 					utils.LightKDFFlag,
-					// флаг MHotStuff для генерации BLS ключа
 					utils.MHotStuffFlag,
 				},
 				Description: `
@@ -268,26 +267,25 @@ func ambiguousAddrRecovery(ks *keystore.KeyStore, err *keystore.AmbiguousAddrErr
 // accountCreate creates a new account into the keystore defined by the CLI flags.
 func accountCreate(ctx *cli.Context) error {
 	// MHotStuff
-	// создание BLS ключа
-	// если выбран алгоритм hotstuff
+	// generate BLS key
+	// if hotstuff algorithm is selected
 	if ctx.GlobalBool("mhotstuff") {
-		// формируем путь к хранилищу BLS ключей
+		// build path to BLS key storage
 		blskeydir := filepath.Join(ctx.GlobalString("datadir"), "geth", "blskeystore")
 		fmt.Printf("Generating BLS key in path: %s\n", blskeydir)
-		// создаем хранилище ключей
+		// create key storage
 		blskeystore := hotcrypto.NewBLSKeyStore(blskeydir, hotcrypto.StandardScryptN, hotcrypto.StandardScryptP)
 		fmt.Printf("Created BLS keystore successfully!\n")
-		// пароль храниться в переменных окружения
+		// password is stored in environment variables
 		blspassword := os.Getenv("BLS_PASSWORD")
 		fmt.Printf("Got password from BLS keystore: %s\n", blspassword)
-		// генерируем новый ключ и сохраняем
+		// generate new key and save
 		if err := blskeystore.GenerateKey(blspassword); err != nil {
 			return err
 		}
 		fmt.Printf("Created BLS key successfully!\n")
 	}
-	// MHotStuff
-	
+
 	cfg := gethConfig{Node: defaultNodeConfig()}
 	// Load config file.
 	if file := ctx.GlobalString(configFileFlag.Name); file != "" {

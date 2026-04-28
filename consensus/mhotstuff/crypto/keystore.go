@@ -15,13 +15,13 @@ import (
 )
 
 var (
-	// ErrNoKey - ключ не найден
+	// ErrNoKey - key not found
 	ErrNoKey = errors.New("no BLS key found")
-	// ErrDecrypt - ошибка расшифровки
+	// ErrDecrypt - decryption error
 	ErrDecrypt = errors.New("could not decrypt BLS key with given password")
 )
 
-// BLSKeyStore хранилище для BLS ключей
+// BLSKeyStore is a storage for BLS keys
 type BLSKeyStore struct {
 	keyDir  string
 	scryptN int
@@ -29,14 +29,14 @@ type BLSKeyStore struct {
 	mu      sync.RWMutex
 }
 
-// BLSKeyJSON структура для хранения BLS ключа в JSON
+// BLSKeyJSON is the structure for storing a BLS key in JSON
 type BLSKeyJSON struct {
 	PublicKey string     `json:"publickey,omitempty"`
 	Crypto    CryptoJSON `json:"crypto,omitempty"`
 	Version   int        `json:"version"`
 }
 
-// NewBLSKeyStore создаёт новое хранилище для BLS ключей
+// NewBLSKeyStore creates a new storage for BLS keys
 func NewBLSKeyStore(keyDir string, scryptN, scryptP int) *BLSKeyStore {
 	absPath, _ := filepath.Abs(keyDir)
 	os.MkdirAll(absPath, 0700)
@@ -48,7 +48,7 @@ func NewBLSKeyStore(keyDir string, scryptN, scryptP int) *BLSKeyStore {
 	}
 }
 
-// GenerateKey генерирует и сохраняет новый BLS ключ
+// GenerateKey generates and saves a new BLS key
 func (ks *BLSKeyStore) GenerateKey(auth string) error {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
@@ -68,7 +68,7 @@ func (ks *BLSKeyStore) GenerateKey(auth string) error {
 	return nil
 }
 
-// LoadKey загружает ключ по ID
+// LoadKey loads a key by ID
 func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, error) {
 	ks.mu.Lock()
 	defer ks.mu.Unlock()
@@ -85,7 +85,7 @@ func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, er
 		return nil, nil, fmt.Errorf("failed to parse key file: %w", err)
 	}
 
-	// Зашифрованный ключ
+	// Encrypted key
 	if keyJSON.Crypto.Cipher != "" {
 		privKeyBytes, err := DecryptBLSKey(keyJSON.Crypto, auth)
 		if err != nil {
@@ -99,7 +99,7 @@ func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, er
 		return privateKey, publicKey, nil
 	}
 
-	// Публичный ключ без приватного (только для тестов)
+	// Public key without private (only for tests)
 	if keyJSON.PublicKey != "" {
 		pubBytes, err := hex.DecodeString(keyJSON.PublicKey)
 		if err != nil {
@@ -115,13 +115,13 @@ func (ks *BLSKeyStore) LoadKey(auth string) (*blst.SecretKey, *blst.P1Affine, er
 	return nil, nil, errors.New("invalid key file format")
 }
 
-// SaveKey сохраняет ключ в файл
+// SaveKey saves the key to a file
 func (ks *BLSKeyStore) SaveKey(privateKey *blst.SecretKey, publicKey *blst.P1Affine, auth string) error {
 	keyJSON := BLSKeyJSON{
 		Version: 1,
 	}
 
-	// Если есть пароль - шифруем приватный ключ
+	// If there is a password - encrypt the private key
 	if auth != "" && privateKey != nil {
 		privBytes := privateKey.Serialize()
 		crypto, err := EncryptBLSKey(privBytes, auth, ks.scryptN, ks.scryptP)
@@ -130,7 +130,7 @@ func (ks *BLSKeyStore) SaveKey(privateKey *blst.SecretKey, publicKey *blst.P1Aff
 		}
 		keyJSON.Crypto = crypto
 	} else if publicKey != nil {
-		// Без пароля - сохраняем публичный ключ (для тестов)
+		// Without password - save the public key (for tests)
 		pubBytes := publicKey.Compress()
 		keyJSON.PublicKey = hex.EncodeToString(pubBytes)
 	}

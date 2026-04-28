@@ -5,31 +5,31 @@ import (
 	hottypes "github.com/ethereum/go-ethereum/consensus/mhotstuff/types"
 )
 
-// Backend это middleware между клиентом Geth и Pacemaker.
-// Он предоставляет Pacemaker методы для доступа к ресурсам клиента Geth.
+// Backend is the middleware between the Geth client and the Pacemaker.
+// It provides the Pacemaker with methods to access Geth client resources.
 type Backend interface {
-	// Broadcast отправляет сообщение всем валидаторам включая себя.
+	// Broadcast sends a message to all validators including itself.
 	Broadcast(*hottypes.ValidatorList, []byte) error
-	// Gossip отправляет сообщение всем валидаторам кроме себя.
+	// Gossip sends a message to all validators except itself.
 	Gossip(*hottypes.ValidatorList, []byte) error
-	// SendPeer отправляем сообщение указанному валидатору.
+	// SendPeer sends a message to the specified validator.
 	SendPeer(*hottypes.Validator, []byte) error
-	// Verify проверяет блок на валидность.
+	// Verify checks the block for validity.
 	Verify(hottypes.Proposal) error
-	// BuildProposal создаёт новый блок. Транзакции берутся из пула транзакций клиента Geth.
+	// BuildProposal creates a new block. Transactions are taken from the Geth client's transaction pool.
 	BuildProposal(common.Hash) (hottypes.Proposal, error)
-	// Commit выполняет финализацию блока и вставку его в блок-чейн.
+	// Commit finalizes the block and inserts it into the blockchain.
 	Commit(hottypes.Proposal, common.Hash, uint64) error
-	// LastProposal возвращает последний блок в блок-чейне.
+	// LastProposal returns the last block in the blockchain.
 	LastProposal() hottypes.Proposal
-	// F возвращает максимально допустимое количество византийских отказов в сети.
+	// F returns the maximum allowed number of Byzantine faults in the network.
 	F() uint64
 }
 
-// Pacemaker это конечный автомат протокола. Является Conensys Layer клиента Geth.
+// Pacemaker is the protocol state machine. It is the Consensus Layer of the Geth client.
 type Pacemaker interface {
-	// Start запускает Pacemaker.
+	// Start starts the Pacemaker.
 	Start() error
-	// Stop останавливает Pacemaker.
+	// Stop stops the Pacemaker.
 	Stop() error
 }

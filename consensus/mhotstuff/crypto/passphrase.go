@@ -15,80 +15,80 @@ import (
 )
 
 const (
-	// StandardScryptN - стандартный параметр N для алгоритма Scrypt (высокая безопасность)
+	// StandardScryptN - standard N parameter for Scrypt algorithm (high security)
 	StandardScryptN = 1 << 18
 
-	// StandardScryptP - стандартный параметр P для алгоритма Scrypt
+	// StandardScryptP - standard P parameter for Scrypt algorithm
 	StandardScryptP = 1
 
-	// LightScryptN - облегченный параметр N для тестирования (меньше ресурсов)
+	// LightScryptN - lightweight N parameter for testing (fewer resources)
 	LightScryptN = 1 << 12
 
-	// LightScryptP - облегченный параметр P для тестирования
+	// LightScryptP - lightweight P parameter for testing
 	LightScryptP = 6
 
-	// scryptR - параметр R для Scrypt (фиксированное значение 8)
+	// scryptR - R parameter for Scrypt (fixed value 8)
 	scryptR = 8
-	// scryptDKLen - длина производного ключа в байтах
+	// scryptDKLen - derived key length in bytes
 	scryptDKLen = 32
-	// keyHeaderKDF - идентификатор используемой KDF функции
+	// keyHeaderKDF - identifier of the KDF function used
 	keyHeaderKDF = "scrypt"
 )
 
-// CryptoJSON представляет структуру зашифрованного ключа в формате JSON
+// CryptoJSON represents the structure of an encrypted key in JSON format
 type CryptoJSON struct {
-	Cipher       string                 `json:"cipher"`       // Название алгоритма шифрования
-	CipherText   string                 `json:"ciphertext"`   // Зашифрованные данные в hex формате
-	CipherParams CipherParamsJSON       `json:"cipherparams"` // Параметры шифрования
-	KDF          string                 `json:"kdf"`          // Функция формирования ключа (KDF)
-	KDFParams    map[string]interface{} `json:"kdfparams"`    // Параметры KDF
-	MAC          string                 `json:"mac"`          // Код аутентификации сообщения
+	Cipher       string                 `json:"cipher"`       // Name of the encryption algorithm
+	CipherText   string                 `json:"ciphertext"`   // Encrypted data in hex format
+	CipherParams CipherParamsJSON       `json:"cipherparams"` // Encryption parameters
+	KDF          string                 `json:"kdf"`          // Key Derivation Function (KDF)
+	KDFParams    map[string]interface{} `json:"kdfparams"`    // KDF parameters
+	MAC          string                 `json:"mac"`          // Message Authentication Code
 }
 
-// CipherParamsJSON содержит параметры для алгоритма шифрования
+// CipherParamsJSON contains parameters for the encryption algorithm
 type CipherParamsJSON struct {
-	IV string `json:"iv"` // Вектор инициализации (IV) в hex формате
+	IV string `json:"iv"` // Initialization Vector (IV) in hex format
 }
 
-// EncryptBLSKey шифрует BLS приватный ключ с использованием пароля
+// EncryptBLSKey encrypts a BLS private key using a password
 func EncryptBLSKey(privKey []byte, auth string, scryptN, scryptP int) (CryptoJSON, error) {
-	// Генерируем случайную соль для KDF
-	// Соль предотвращает атаки по радужным таблицам
+	// Generate a random salt for KDF
+	// Salt prevents rainbow table attacks
 	salt := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
 		return CryptoJSON{}, err
 	}
 
-	// Применяем scrypt для получения ключа из пароля и соли
-	// scrypt - медленная функция, устойчивая к аппаратным атакам
+	// Apply scrypt to derive a key from the password and salt
+	// scrypt is a slow function resistant to hardware attacks
 	derivedKey, err := scrypt.Key([]byte(auth), salt, scryptN, scryptR, scryptP, scryptDKLen)
 	if err != nil {
 		return CryptoJSON{}, err
 	}
-	// Первые 16 байт используются как ключ шифрования
+	// First 16 bytes are used as the encryption key
 	encryptKey := derivedKey[:16]
 
-	// Генерируем случайный вектор инициализации (IV)
-	// IV должен быть уникальным для каждого шифрования
+	// Generate a random initialization vector (IV)
+	// IV must be unique for each encryption
 	iv := make([]byte, aes.BlockSize)
 	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
 		return CryptoJSON{}, err
 	}
 
-	// Шифруем приватный ключ с использованием AES в режиме CTR
-	// CTR режим превращает блочный шифр в поточный
+	// Encrypt the private key using AES in CTR mode
+	// CTR mode turns a block cipher into a stream cipher
 	cipherText, err := aesCTRXOR(encryptKey, privKey, iv)
 	if err != nil {
 		return CryptoJSON{}, err
 	}
 
-	// Вычисляем MAC (Message Authentication Code)
-	// MAC защищает от модификации зашифрованных данных
-	// Используются последние 16 байт производного ключа
+	// Compute MAC (Message Authentication Code)
+	// MAC protects against modification of encrypted data
+	// Uses the last 16 bytes of the derived key
 	mac := crypto.Keccak256(derivedKey[16:32], cipherText)
 
-	// Подготавливаем параметры scrypt для сохранения
-	// Эти параметры понадобятся при расшифровке
+	// Prepare scrypt parameters for storage
+	// These parameters will be needed for decryption
 	scryptParams := map[string]interface{}{
 		"n":     scryptN,
 		"r":     scryptR,
@@ -97,12 +97,12 @@ func EncryptBLSKey(privKey []byte, auth string, scryptN, scryptP int) (CryptoJSO
 		"salt":  hex.EncodeToString(salt),
 	}
 
-	// Параметры шифрования содержат IV
+	// Encryption parameters contain the IV
 	cipherParams := CipherParamsJSON{
 		IV: hex.EncodeToString(iv),
 	}
 
-	// Возвращаем полную структуру с зашифрованными данными
+	// Return the complete structure with encrypted data
 	return CryptoJSON{
 		Cipher:       "aes-128-ctr",
 		CipherText:   hex.EncodeToString(cipherText),
@@ -113,47 +113,47 @@ func EncryptBLSKey(privKey []byte, auth string, scryptN, scryptP int) (CryptoJSO
 	}, nil
 }
 
-// DecryptBLSKey расшифровывает BLS приватный ключ из структуры CryptoJSON
+// DecryptBLSKey decrypts a BLS private key from the CryptoJSON structure
 func DecryptBLSKey(cryptoJSON CryptoJSON, auth string) ([]byte, error) {
-	// Проверяем, что используется поддерживаемый алгоритм шифрования
+	// Check that a supported encryption algorithm is used
 	if cryptoJSON.Cipher != "aes-128-ctr" {
-		return nil, fmt.Errorf("неподдерживаемый алгоритм шифрования: %s", cryptoJSON.Cipher)
+		return nil, fmt.Errorf("unsupported encryption algorithm: %s", cryptoJSON.Cipher)
 	}
 
-	// Декодируем все hex-поля в байтовые массивы
-	// MAC - код аутентификации
+	// Decode all hex fields into byte arrays
+	// MAC - authentication code
 	mac, err := hex.DecodeString(cryptoJSON.MAC)
 	if err != nil {
-		return nil, fmt.Errorf("некорректный MAC: %w", err)
+		return nil, fmt.Errorf("invalid MAC: %w", err)
 	}
 
-	// IV - вектор инициализации
+	// IV - initialization vector
 	iv, err := hex.DecodeString(cryptoJSON.CipherParams.IV)
 	if err != nil {
-		return nil, fmt.Errorf("некорректный IV: %w", err)
+		return nil, fmt.Errorf("invalid IV: %w", err)
 	}
 
-	// Зашифрованный текст
+	// Ciphertext
 	cipherText, err := hex.DecodeString(cryptoJSON.CipherText)
 	if err != nil {
-		return nil, fmt.Errorf("некорректный шифротекст: %w", err)
+		return nil, fmt.Errorf("invalid ciphertext: %w", err)
 	}
 
-	// Восстанавливаем ключ из пароля с использованием сохраненных параметров scrypt
+	// Derive the key from the password using the stored scrypt parameters
 	derivedKey, err := getScryptKey(cryptoJSON, auth)
 	if err != nil {
 		return nil, err
 	}
 
-	// Проверяем MAC для аутентификации
-	// MAC должен совпадать - это гарантирует, что пароль верный и данные не повреждены
+	// Verify MAC for authentication
+	// MAC must match - this guarantees the password is correct and data is not corrupted
 	calculatedMAC := crypto.Keccak256(derivedKey[16:32], cipherText)
 	if !bytes.Equal(calculatedMAC, mac) {
-		return nil, errors.New("не удалось расшифровать ключ: неверный пароль")
+		return nil, errors.New("failed to decrypt key: invalid password")
 	}
 
-	// Расшифровываем данные
-	// Используем первые 16 байт производного ключа как ключ шифрования
+	// Decrypt the data
+	// Use the first 16 bytes of the derived key as the encryption key
 	plainText, err := aesCTRXOR(derivedKey[:16], cipherText, iv)
 	if err != nil {
 		return nil, err
@@ -162,48 +162,48 @@ func DecryptBLSKey(cryptoJSON CryptoJSON, auth string) ([]byte, error) {
 	return plainText, nil
 }
 
-// getScryptKey извлекает параметры scrypt из CryptoJSON и формирует ключ
-// Вспомогательная функция для DecryptBLSKey
+// getScryptKey extracts scrypt parameters from CryptoJSON and derives the key
+// Helper function for DecryptBLSKey
 func getScryptKey(cryptoJSON CryptoJSON, auth string) ([]byte, error) {
-	// Получаем карту параметров
+	// Get the parameter map
 	params := cryptoJSON.KDFParams
 
-	// Декодируем соль из hex
+	// Decode salt from hex
 	salt, err := hex.DecodeString(params["salt"].(string))
 	if err != nil {
-		return nil, fmt.Errorf("некорректная соль: %w", err)
+		return nil, fmt.Errorf("invalid salt: %w", err)
 	}
 
-	// Извлекаем числовые параметры
-	// В JSON числа хранятся как float64, преобразуем в int
+	// Extract numeric parameters
+	// Numbers in JSON are stored as float64, convert to int
 	n := int(params["n"].(float64))
 	r := int(params["r"].(float64))
 	p := int(params["p"].(float64))
 	dkLen := int(params["dklen"].(float64))
 
-	// Применяем scrypt с теми же параметрами, что и при шифровании
+	// Apply scrypt with the same parameters as during encryption
 	return scrypt.Key([]byte(auth), salt, n, r, p, dkLen)
 }
 
-// aesCTRXOR выполняет шифрование/дешифрование с использованием AES в режиме CTR
-// В режиме CTR шифрование и дешифрование идентичны (XOR с ключевым потоком)
+// aesCTRXOR performs encryption/decryption using AES in CTR mode
+// In CTR mode, encryption and decryption are identical (XOR with keystream)
 func aesCTRXOR(key, inText, iv []byte) ([]byte, error) {
-	// Создаем новый AES блок с заданным ключом
+	// Create a new AES block with the given key
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
 
-	// Проверяем длину IV - должна соответствовать размеру блока AES
+	// Check IV length - must match AES block size
 	if len(iv) != aes.BlockSize {
-		return nil, fmt.Errorf("длина IV должна быть %d, получено %d", aes.BlockSize, len(iv))
+		return nil, fmt.Errorf("IV length must be %d, got %d", aes.BlockSize, len(iv))
 	}
 
-	// Создаем буфер для выходных данных того же размера, что и входные
+	// Create buffer for output data of the same size as input
 	outText := make([]byte, len(inText))
 
-	// Создаем поток CTR и применяем XOR
-	// stream.XORKeyStream одновременно шифрует или расшифровывает данные
+	// Create CTR stream and apply XOR
+	// stream.XORKeyStream simultaneously encrypts or decrypts data
 	stream := cipher.NewCTR(block, iv)
 	stream.XORKeyStream(outText, inText)
 

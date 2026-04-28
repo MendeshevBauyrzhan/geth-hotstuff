@@ -13,15 +13,15 @@ import (
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
-// QC структура сертификата кворума.
+// QC structure of the quorum certificate.
 type QC struct {
-	// номер раунда на который ссылается сертификат
+	// round number referenced by the certificate
 	PreviousViewNumber uint64
-	// хэш блока на который ссылается сертификат
+	// block hash referenced by the certificate
 	BlockHash common.Hash
-	// множество валидаторов которые подписали сертификат
+	// set of validators who signed the certificate
 	ValIndexes []uint64
-	// сжатое представление агрегата подписей
+	// compressed representation of the signature aggregate
 	Signature []byte
 }
 
@@ -35,49 +35,49 @@ func (qc *QC) String() string {
 	return buf.String()
 }
 
-// Expands выполняет проверку того что сертификат кворума расширяет заданный слот.
+// Expands checks whether the quorum certificate extends the given slot.
 func (qc *QC) Expands(rs *RoundSlot) bool {
 	return qc.PreviousViewNumber == rs.UsedViewNumber && qc.BlockHash == rs.BlockHash
 }
 
-// IsSame выполняет проверку идентичности двух QC.
-// (до вызова необходимо провести валидность обоих QC)
+// IsSame checks the identity of two QCs.
+// (must be called after validating both QCs)
 func (qc *QC) IsSame(qc2 *QC) bool {
-	// множество валидаторов и подпись могут быть разными
+	// the set of validators and the signature may differ
 	return qc.BlockHash == qc2.BlockHash && qc.PreviousViewNumber == qc2.PreviousViewNumber
 }
 
-// NewQC возвращает новый сертификат кворума.
+// NewQC returns a new quorum certificate.
 func NewQC(twoFplusOne uint64) *QC {
 	return &QC{
 		ValIndexes: make([]uint64, 0, twoFplusOne),
 	}
 }
 
-// BytesForCrypter возвращает сериализованное представление сообщения.
+// BytesForCrypter returns the serialized representation of the message.
 func (qc *QC) BytesForCrypter() ([]byte, error) {
 	data := crypto.RLPHash([]interface{}{qc.PreviousViewNumber, qc.BlockHash})
 	return data[:], nil
 }
 
-// Domain возвращает код сообщения.
+// Domain returns the message code.
 func (qc *QC) Domain() crypto.Domain {
 	return crypto.DomainVote
 }
 
-// RoundSlot структура данных хранящаяся для одного раунда.
+// RoundSlot data structure stored for a single round.
 type RoundSlot struct {
-	// сертификат кворума
+	// quorum certificate
 	QC *QC
-	// хэш блока
+	// block hash
 	BlockHash common.Hash
-	// блок (после коммита в блок-чейн можно очистить)
+	// block (can be cleared after committing to the blockchain)
 	Proposal Proposal
-	// высота блока в блок-чейне
+	// block height in the blockchain
 	Height uint64
-	// номер раунда
+	// round number
 	UsedViewNumber uint64
-	// подпись
+	// signature
 	Signature []byte
 }
 
@@ -144,7 +144,7 @@ func (rs *RoundSlot) DecodeRLP(stream *rlp.Stream) error {
 		return err
 	}
 
-	// Проверка хэша
+	// Check hash
 	if dec.Block != nil && dec.Block.Hash() != dec.BlockHash {
 		return fmt.Errorf("block hash mismatch")
 	}
@@ -164,20 +164,20 @@ func (rs *RoundSlot) DecodeRLP(stream *rlp.Stream) error {
 	return nil
 }
 
-// NewRoundSlot возвращает новый слот раунда.
+// NewRoundSlot returns a new round slot.
 func NewRoundSlot(twoFplusOne uint64) *RoundSlot {
 	return &RoundSlot{
 		QC: NewQC(twoFplusOne),
 	}
 }
 
-// Proposal интерфейс предложения протокола HotStuff.
+// Proposal interface for HotStuff protocol proposals.
 type Proposal interface {
-	// Number возвращает высоту предложения.
+	// Number returns the height of the proposal.
 	Number() *big.Int
-	// Hash возвращает хэш предложения.
+	// Hash returns the hash of the proposal.
 	Hash() common.Hash
 }
 
-// требуем чтобы блок Ethereum соответствовал Proposal (иначе код не скомпилируется).
+// require that Ethereum block conforms to Proposal (otherwise the code will not compile).
 var _ Proposal = &types.Block{}

@@ -13,13 +13,13 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// BLS реализация схемы подписания BLS.
+// BLS implements the BLS signing scheme.
 type BLS struct {
 }
 
-// DeriveBLSKeyFromMnemonic выводит секретный ключ из сид-фразы кошелька.
+// DeriveBLSKeyFromMnemonic derives a secret key from a wallet seed phrase.
 func DeriveBLSKeyFromMnemonic(mnemonic string) (*blst.SecretKey, error) {
-	// получаем seed из мнемоники (BIP39)
+	// get seed from mnemonic (BIP39)
 	seed := bip39.NewSeed(mnemonic, "")
 
 	sk := blst.KeyGen(seed)
@@ -30,22 +30,22 @@ func DeriveBLSKeyFromMnemonic(mnemonic string) (*blst.SecretKey, error) {
 	return sk, nil
 }
 
-// SecretKey секретный ключ BLS.
+// SecretKey is a BLS secret key.
 type SecretKey struct {
 	Sk *blst.SecretKey
 }
 
-// PublicKey публичный ключ BLS.
+// PublicKey is a BLS public key.
 type PublicKey struct {
 	pk *blst.P1Affine
 }
 
-// P2Affine подпись BLS.
+// P2Affine is a BLS signature.
 type P2Affine struct {
 	Signature *blst.P2Affine
 }
 
-// P2Aggregate агрегат BLS.
+// P2Aggregate is a BLS aggregate.
 type P2Aggregate struct {
 	Aggregate *blst.P2Aggregate
 }
@@ -85,11 +85,11 @@ func (sk *SecretKey) Uncompress(bytes []byte) error {
 	return nil
 }
 
-// DerivePublicKeyFromString выводит публичный ключ из hex строки
+// DerivePublicKeyFromString derives a public key from a hex string.
 func DerivePublicKeyFromString(key string) (PublicKey, error) {
-	// убираем префикс
+	// remove prefix
 	key = strings.TrimPrefix(key, "0x")
-	// декодируем из hex
+	// decode from hex
 	keyBin, err := hex.DecodeString(key)
 	if err != nil {
 		return PublicKey{}, err
@@ -101,11 +101,11 @@ func DerivePublicKeyFromString(key string) (PublicKey, error) {
 	return PublicKey{p1affine}, nil
 }
 
-// DeriveSecretKeyFromString выводит секретный ключ из hex строки
+// DeriveSecretKeyFromString derives a secret key from a hex string.
 func DeriveSecretKeyFromString(key string) (SecretKey, error) {
-	// убираем префикс
+	// remove prefix
 	key = strings.TrimPrefix(key, "0x")
-	// декодируем из hex
+	// decode from hex
 	keyBin, err := hex.DecodeString(key)
 	if err != nil {
 		return SecretKey{}, err
@@ -117,59 +117,59 @@ func DeriveSecretKeyFromString(key string) (SecretKey, error) {
 	return SecretKey{sk}, nil
 }
 
-// Sign подписывает сообщение секретным ключом.
+// Sign signs a message with the secret key.
 func (b BLS) Sign(msg Crypter, sk Key) (Signature, error) {
-	// извлечение домена
+	// extract domain
 	dst := []byte(msg.Domain().ToDst())
-	// извлечение секретного ключа
+	// extract secret key
 	_sk, ok := sk.(*SecretKey)
 	if !ok {
 		return nil, fmt.Errorf("invalid secret key")
 	}
-	// извлечение сообщения
+	// extract message
 	_msg, err := msg.BytesForCrypter()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get message bytes: %w", err)
 	}
-	// Подпись
+	// Sign
 	sig := new(blst.P2Affine).Sign(_sk.Sk, _msg, dst)
 	return &P2Affine{sig}, nil
 }
 
-// Verify верифицирует подпись публичным ключом.
+// Verify verifies the signature with the public key.
 func (b BLS) Verify(msg Crypter, sig Signature, pk Key) (bool, error) {
-	// извлечение домена
+	// extract domain
 	dst := []byte(msg.Domain().ToDst())
-	// извлечение публичного ключа
+	// extract public key
 	_pk, ok := pk.(*PublicKey)
 	if !ok {
 		return false, fmt.Errorf("invalid public key")
 	}
-	// извлечение сообщения
+	// extract message
 	_msg, err := msg.BytesForCrypter()
 	if err != nil {
 		return false, fmt.Errorf("failed to get message bytes: %w", err)
 	}
-	// извлечение подписи
+	// extract signature
 	_sig, ok := sig.(*P2Affine)
 	if !ok {
 		return false, fmt.Errorf("invalid signature")
 	}
-	// верификация подписи
+	// verify signature
 	if !_sig.Signature.Verify(true, _pk.pk, true, _msg, dst) {
 		return false, nil
 	}
 	return true, nil
 }
 
-// Aggregate добавляет подпись к агрегату.
+// Aggregate adds a signature to the aggregate.
 func (b BLS) Aggregate(aggregate Signature, sig Signature) error {
-	// извлечение агрегата
+	// extract aggregate
 	aggr, ok := aggregate.(*P2Aggregate)
 	if !ok {
 		return fmt.Errorf("invalid aggregate type")
 	}
-	// извлечение подписи
+	// extract signature
 	src, ok := sig.(*P2Affine)
 	if !ok {
 		return fmt.Errorf("invalid signature type")
@@ -185,21 +185,21 @@ func (b BLS) Aggregate(aggregate Signature, sig Signature) error {
 	return nil
 }
 
-// AggregateVerify проверяет агрегированную подпись.
+// AggregateVerify verifies an aggregated signature.
 func (b BLS) AggregateVerify(msg Crypter, sig Signature, pks ...Key) (bool, error) {
-	// извлечение домена
+	// extract domain
 	dst := []byte(msg.Domain().ToDst())
-	// извлечение сообщения
+	// extract message
 	_msg, err := msg.BytesForCrypter()
 	if err != nil {
 		return false, fmt.Errorf("failed to get message bytes: %w", err)
 	}
-	// извлечение подписи
+	// extract signature
 	_sig, ok := sig.(*P2Affine)
 	if !ok {
 		return false, fmt.Errorf("invalid aggregate signature")
 	}
-	// извлечение публичных ключей
+	// extract public keys
 	_pks := make([]*blst.P1Affine, len(pks))
 	for i, pk := range pks {
 		_pk, ok := pk.(*PublicKey)
@@ -208,11 +208,11 @@ func (b BLS) AggregateVerify(msg Crypter, sig Signature, pks ...Key) (bool, erro
 		}
 		_pks[i] = _pk.pk
 	}
-	// Проверяем агрегированную подпись
+	// Verify the aggregated signature
 	return _sig.Signature.FastAggregateVerify(false, _pks, _msg, dst), nil
 }
 
-// RLPHash функция хэширует сообщение в формате RLP
+// RLPHash hashes a message in RLP format.
 func RLPHash(v interface{}) (h common.Hash) {
 	hasher := sha3.NewLegacyKeccak256()
 	rlp.Encode(hasher, v)

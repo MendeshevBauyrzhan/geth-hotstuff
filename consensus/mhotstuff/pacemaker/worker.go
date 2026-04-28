@@ -8,50 +8,50 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-// Start начало работы Pacemaker.
+// Start starts the Pacemaker.
 func (hp *HotStuffPacemaker) Start() error {
-	// подписка
+	// subscribe
 	hp.msgevent = hp.HotStuffEventMux.Subscribe([]byte{})
 
-	// слоты фаз
+	// phase slots
 	hp.setCommitSlot(hp.QCStorage.GetPhaseSlot(db.CommitViewKey))
 	hp.setPrepareSlot(hp.QCStorage.GetPhaseSlot(db.PrepareViewKey))
 	hp.setPrecommitSlot(hp.QCStorage.GetPhaseSlot(db.PrecommitViewKey))
 	hp.setCurrentView(hp.prepareSlot.UsedViewNumber)
 
-	// проверка того что блок указанный в commitSlot был вставлен в блок-чейн
-	// (восстановление после аварийного завершения)
+	// check that the block specified in commitSlot was inserted into the blockchain
+	// (recovery after an emergency shutdown)
 	lastProposal := hp.LastProposal()
-	// если блок не соответствует по высоте или хэшу
+	// if the block does not match in height or hash
 	if lastProposal.Number().Uint64() != hp.commitSlot.Height || lastProposal.Hash() != hp.commitSlot.BlockHash {
 		return hotcommon.ErrInvalidChain
 	}
 
-	// получение копии StateDB для быстрой проверки двойных трат и валидности транзакций
+	// obtain a copy of StateDB for fast verification of double spends and transaction validity
 	lastBlock := lastProposal.(*types.Block)
 	precommitBlock := hp.BlockChain.GetBlockByNumber(hp.precommitSlot.Height)
 	prepareBlock := hp.BlockChain.GetBlockByNumber(hp.prepareSlot.Height)
-	// последнее состояние
+	// last state
 	lastState, _, _ := hp.BlockChain.StateAt(lastBlock.Root())
-	// состояние на PRE-COMMIT
+	// state at PRE-COMMIT
 	hp.precommitState = hp.ExecuteBlock(lastState, precommitBlock)
-	// состояние на PREPARE
+	// state at PREPARE
 	hp.prepareState = hp.ExecuteBlock(hp.precommitState, prepareBlock)
 
-	// установка курсора QCStorage
+	// set QCStorage cursor
 	hp.setReadState(hp.prepareSlot.UsedViewNumber, false)
 
 	hp.wg.Add(2)
-	// создание контекста, добавление задач в группу ожидания
+	// create context, add tasks to wait group
 	hp.pacemakerCtx, hp.pacemakerCancel = context.WithCancel(context.Background())
 
-	// запуск обработчика событий
+	// start event handler
 	go func() {
 		defer hp.wg.Done()
 		hp.handleEvents()
 	}()
 
-	// запуск цикла конечного автомата
+	// start state machine loop
 	go func() {
 		defer hp.wg.Done()
 		hp.loop()
@@ -62,9 +62,9 @@ func (hp *HotStuffPacemaker) Start() error {
 	return nil
 }
 
-// Stop конец работы Pacemaker.
+// Stop stops the Pacemaker.
 func (hp *HotStuffPacemaker) Stop() error {
-	// отписываемся от событий
+	// unsubscribe from events
 	hp.pacemakerCancel()
 	hp.wg.Wait()
 	hp.msgevent.Unsubscribe()
